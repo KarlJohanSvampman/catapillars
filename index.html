@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Catapillars</title>
+<meta name="claude:search" content="A turn-based duel game between two walking castle towers with catapults, in 3D cartoon style with thick outlines. Two players take turns giving orders by button, typed words or voice, on a computer or in a VR headset. A strategy and artillery game for two.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 29V8h4v4h3V8h4v4h3V8h4v21z' fill='%23d8cdb0' stroke='%23221c24' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<script src="vendor/peerjs.min.js" defer></script>
+<script type="module" src="app/main.js"></script>
+</head><body class="start">
+<canvas id="view" aria-label="The battlefield"></canvas>
+
+<main id="menu" class="card">
+  <h1>Catapillars</h1>
+  <p>Two walking towers, two commanders, one headset. Take turns.</p>
+  <button id="vr" class="big" disabled>Play in the headset</button>
+  <p id="vrnote" class="note"></p>
+  <button id="here">Play on this screen</button>
+  <form id="watch"><label for="code">Watch a headset. Its code is on the panel before each turn.</label>
+    <div class="row"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"><button>Watch</button></div></form>
+  <div class="row"><button id="voice">Turn on voice orders</button><label class="file">Load my order list<input id="list" type="file" accept=".xlsx"></label></div>
+  <p id="menustate" class="note" role="status"></p>
+</main>
+
+<header id="top" class="play">
+  <div id="p0" class="tower"></div>
+  <div id="turn"><b id="who"></b><span id="points"></span><time id="clock"></time><div id="reply" role="status"></div></div>
+  <div id="p1" class="tower"></div>
+</header>
+<nav id="cameras" class="play" aria-label="Camera"></nav>
+<section id="orders" class="card play local">
+  <div id="groups"></div>
+  <form id="form" class="row"><input id="words" autocomplete="off" aria-label="Order in words" placeholder="aim a little to the left"><button>Give order</button><button type="button" id="talk" hidden>Hold to talk</button><button type="button" id="end">End turn</button></form>
+  <div class="row foot"><p id="catapult" class="note"></p><p id="heard" class="note"></p></div>
+</section>
+<details id="extra" class="card play"><summary>Order list</summary>
+  <label class="file">Load my order list (.xlsx)<input id="list2" type="file" accept=".xlsx"></label><p id="problems" class="note"></p>
+  <p class="note" id="missedtitle"></p><ul id="missed"></ul><button id="leave">Leave the game</button></details>
+<div id="cover" class="play" hidden><div class="card"><h2 id="covertitle"></h2><p id="covertext"></p><button id="go" class="big"></button></div></div>
+</body></html>

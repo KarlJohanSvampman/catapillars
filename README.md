@@ -1,2 +1,25 @@
-# catapillars
-Real Simulated Browser Embedded Virtual Action Duel In Three.JS Reality Turn-based Hot-Seat Mega Punk Mecha Spider Castle Tower Pillar Tech Catapult Commander 
+# Catapillars in the browser
+
+The whole duel in three.js with WebXR. No build step: serve this folder over https (or localhost) and open `index.html`.
+In the Quest 2 browser press **Play in the headset**. On a computer press **Play on this screen**, or type the headset's code to watch.
+
+## Controls
+- Headset: orders on the left hand, point and pull the trigger with the right. Hold A or X to speak. Squeeze the grip to aim the catapult where that arm points.
+  Point at a yellow marker to go to that platform. Thumbstick turns the view.
+- Computer: buttons or typed orders. W A D walk and turn, Q E dig and rise, Tab next platform, hold V to speak, 1 to 6 cameras.
+  Drag to turn the camera, right-drag or Shift-drag to move it, wheel to zoom.
+
+## Files
+- `core/` the rules and simulations, plain JavaScript without three.js. All balance numbers are in `core/rules.js`.
+- `view/` shapes and drawing. Every moving part sits in one of two meshes, placed by a small texture (`view/mesh.js`).
+- `app/` `duel.js` joins it all; `tower.js` plays orders; `control.js` is what a player can do; `commander.js` and `board.js` VR;
+  `spectator.js` cameras; `link.js` watching by code; `main.js` the page.
+- `orders/` understanding of words and speech, including offline speech recognition.
+- `vendor/` three.js 0.184 and PeerJS with their licences.
+
+All game code uses the axes of the earlier Unity version: +Z ahead, +X right, turning clockwise. Only the shader and the cameras mirror Z for WebGL.
+
+## Tests (Node 22)
+    node --import ./tests/loader.mjs --test tests/duel.test.mjs tests/scene.test.mjs
+
+Watching uses the public PeerJS meeting point to connect the two browsers. `?meet=host:port` uses your own.
