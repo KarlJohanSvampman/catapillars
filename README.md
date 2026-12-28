@@ -1,4 +1,6 @@
-# Catapillars in the browser
+# catapillars
+Real Simulated Browser Embedded Virtual Action Duel In Three.JS Reality Turn-based Hot-Seat Mega Punk Mecha Spider Castle Tower Pillar Tech Catapult Commander 
+
 
 The whole duel in three.js with WebXR. No build step: serve this folder over https (or localhost) and open `index.html`.
 In the Quest 2 browser press **Play in the headset**. On a computer press **Play on this screen**, or type the headset's code to watch.
