@@ -33,10 +33,13 @@ const glass = new Spyglass(); scene.add(glass.root);   // for the computer. The 
 
 // ---------- the start page ----------
 function go(to) { mode = to; document.body.className = to; $('extra').open = false; }
-Commander.supported().then(yes => { $('vr').disabled = !yes; set('vrnote', yes ? '' : 'This browser has no headset. Open this page in the browser on your Quest to play in VR.'); });
+Commander.supported().then(yes => { $('vr').disabled = !yes; set('vrnote', yes ? 'Works with controllers or bare hands. To speak your orders, turn on voice orders first.' : 'This browser has no headset. Open this page in the browser on your Quest to play in VR.'); });
 $('vr').onclick = async () => {
   try {
-    await commander.enter(); if (mode !== 'here') go('here');
+    await commander.enter();
+    // Asking for the microphone would interrupt VR, so speech only starts by itself where it was allowed before
+    navigator.permissions?.query({ name: 'microphone' }).then(p => p.state === 'granted' && !control.voice.ready && turnOnVoice()).catch(() => {});
+    if (mode !== 'here') go('here');
     host ??= typeof Peer === 'undefined' ? null : new Host(bytes => loadList(bytes));
   } catch (e) { console.warn(e); set('menustate', `VR didn't start: ${e.message}`); }
 };
@@ -48,7 +51,8 @@ $('watch').onsubmit = e => {
   watcher = new Watcher($('code').value, [duel.actors.places.data, duel.rubble.places.data], { onState: t => { watchState = t; set('menustate', t); if (!t && mode === 'start') { go('watch'); spectator.choose(0); } } });
 };
 $('leave').onclick = () => { if (watcher) { watcher.close(); watcher = null; } fresh(); go('start'); set('menustate', ''); };
-$('voice').onclick = async () => { $('voice').disabled = true; const ok = await control.voice.prepare(); $('voice').disabled = ok; $('talk').hidden = !ok; if (ok) { set('voice', 'Voice orders are on'); } };
+async function turnOnVoice() { $('voice').disabled = true; const ok = await control.voice.prepare(); $('voice').disabled = ok; $('talk').hidden = !ok; if (ok) { set('voice', 'Voice orders are on'); } }
+$('voice').onclick = turnOnVoice;
 async function loadList(bytes) {
   try { await control.loadList(bytes); set('menustate', `Your order list is in use.${control.book.problems.length ? ' Some rows have a problem: ' + control.book.problems.join(' ') : ''}`); return true; }
   catch (e) { console.warn(e); set('menustate', "That file couldn't be read as an order list."); return false; }

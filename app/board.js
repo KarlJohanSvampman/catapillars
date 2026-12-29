@@ -45,7 +45,7 @@ export class Board {
 /** Orders, on the left hand. */
 export class OrderBoard extends Board {
   constructor() { super(768, 1024, 0.27); this.page = 'helm'; }
-  draw({ s, page }) {
+  draw({ s, page, byHand, talking }) {
     const c = this.c, w = this.w, m = 28;
     this.box(4, 4, w - 8, 92, TEAM[s.player], 30, 8);
     this.text(`Player ${s.player + 1}`, m, 32, 40, { color: '#fff' }); this.text(`${s.points} points`, w / 2, 32, 40, { color: '#fff', align: 'center', width: 260 });
@@ -69,22 +69,28 @@ export class OrderBoard extends Board {
     this.text(`Our floors ${own.integrity.join(', ')} %   Theirs ${enemy.integrity.join(', ')} %`, m, y, 25, { bold: false }); y += 40;
     const talk = s.voiceState || (s.heard ? `“${s.heard}”` : ''); if (talk) this.text(talk, m, y, 27, { color: '#2f6fc4' }); y += 36;
     this.text(s.reply, m, y, 27, { lines: 3 });
-    this.button({ label: 'End turn', do: 'end', off: !s.canOrder }, m, 932, w - m * 2, 66, 34);
+    const end = { label: 'End turn', do: 'end', off: !s.canOrder };
+    if (!byHand) this.button(end, m, 932, w - m * 2, 66, 34);
+    // Without controllers there is no thumbstick to turn the view, and speaking gets a button besides the fist
+    else [{ label: '◀ Look', do: 'look', turn: -45, fill: PAPER }, { label: talking ? 'Done' : 'Speak', do: 'talk', off: !s.canOrder, fill: talking ? '#9ad66e' : PAPER }, end, { label: 'Look ▶', do: 'look', turn: 45, fill: PAPER }]
+      .forEach((b, i) => this.button(b, m + i * 181, 932, 169, 66, 32));
   }
 }
 
 /** The large panel in front of the player: before each turn and at the end. */
 export class BigPanel extends Board {
   constructor() { super(1024, 640, 1.5); }
-  draw({ s, code, canWatch }) {
+  draw({ s, code, canWatch, byHand, speech }) {
     const w = this.w, mid = { align: 'center', width: w - 100 };
     const over = s.phase === 'over', p = over ? s.winner : s.player;
     this.box(4, 4, w - 8, 130, TEAM[p], 30, 8);
     this.text(over ? `Player ${p + 1} wins!` : `Player ${p + 1}'s turn`, w / 2, 36, 66, { ...mid, color: '#fff' });
     if (over) this.text(s.reason, w / 2, 190, 42, { ...mid, lines: 2 });
     else {
-      this.text(s.canStart ? 'Sit or stand as you want to play, look straight ahead, then point here and pull the trigger.' : 'Wait until everything has come to rest.', w / 2, 170, 38, { ...mid, lines: 3 });
-      this.text('Hold A or X to speak an order. Squeeze the grip to aim where that arm points. Point at a yellow marker to go there. The spyglass hangs on your belt: squeeze the grip to take it, and hold it to your eye.', w / 2, 306, 27, { ...mid, lines: 4, bold: false });
+      const how = byHand ? 'Look straight ahead, then point here and pinch.' : 'Sit or stand as you want to play, look straight ahead, then point here and pull the trigger.';
+      this.text(s.canStart ? how : 'Wait until everything has come to rest.', w / 2, byHand ? 155 : 170, 38, { ...mid, lines: 3 });
+      if (byHand) this.text(`${speech ? 'Speak: hold your left hand closed.' : 'Speech is off. Turn on voice orders on the start page to speak.'} Aim: stretch out your right arm and close the hand. Buttons: touch them, or point and pinch. Go to a platform: pinch at its yellow marker. Spyglass: close a hand around it at your belt, lift it to your eye, open the hand to put it back. Pinch with the palm away from your face, or the headset's own menu opens.`, w / 2, 212, 26, { ...mid, lines: 7, bold: false });
+      else this.text('Hold A or X to speak an order. Squeeze the grip to aim where that arm points. Point at a yellow marker to go there. The spyglass hangs on your belt: squeeze the grip to take it, and hold it to your eye.', w / 2, 306, 27, { ...mid, lines: 4, bold: false });
     }
     this.button(over ? { label: 'Play again', do: 'again' } : { label: 'Ready', do: 'ready', off: !s.canStart }, w / 2 - 190, 440, 380, 100, 52);
     if (canWatch && code) this.text(`To watch on a computer, open the same page and enter ${code}`, w / 2, 570, 28, { ...mid, bold: false });
