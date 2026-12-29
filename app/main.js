@@ -79,6 +79,7 @@ addEventListener('keydown', e => {
   if (k === 'v') held(true);
   if (k === 'z') useGlass(!spectator.glass);
   const kind = { w: 'forward', a: 'turnLeft', d: 'turnRight', q: 'burrow', e: 'rise' }[k];
+  if (k === 'b') control.press({ command: { kind: duel.boarding ? 'fallBack' : 'board', amount: 0 } });
   if (kind) control.press({ command: { kind, amount: 1 } });
   if (k === 'tab') { duel.teleport((duel.current.spot + 1) % 4); e.preventDefault(); }
 });
@@ -86,10 +87,10 @@ addEventListener('keyup', e => { if (mode === 'here' && !typing(e) && e.key.toLo
 
 let drawn = '';
 function drawOrders(s) {
-  const key = JSON.stringify([s.points, s.canOrder, s.player, s.towers[s.player].depth, s.towers[s.player].down, s.loaded, s.ammo, s.step]);
+  const key = JSON.stringify([s.points, s.canOrder, s.player, s.towers[s.player].depth, s.towers[s.player].down, s.loaded, s.ammo, s.step, s.boarding]);
   if (key === drawn) return; drawn = key;
   const g = buttons(s, s.step), focus = document.activeElement?.dataset?.id;
-  $('groups').replaceChildren(...[...g.helm, ...g.catapult].map(({ title, list }) => {
+  $('groups').replaceChildren(...[...g.helm, ...g.catapult, ...g.boarding].map(({ title, list }) => {
     const box = document.createElement('div'), row = document.createElement('div'); box.className = 'group'; box.append(title, row);
     row.append(...list.map(b => {
       const e = document.createElement(b.shown ? 'span' : 'button'); e.textContent = b.label;
@@ -103,8 +104,8 @@ function showPage(s) {
   set('who', `Player ${s.player + 1}`); set('points', `${s.points} points`); set('clock', clock(s.seconds)); $('clock').classList.toggle('short', s.seconds <= 15);
   set('reply', mode === 'watch' && watchState ? watchState : s.reply);
   s.towers.forEach((t, i) => {
-    const e = $('p' + i), key = t.integrity.join(); e.classList.toggle('now', s.player === i && s.phase !== 'over');
-    if (e.dataset.key !== key) { e.dataset.key = key; e.innerHTML = `Player ${i + 1}` + [2, 1, 0].map(f => `<div class="floor">Floor ${f + 1}<div class="bar" title="${t.integrity[f]} %"><i style="width:${t.integrity[f]}%"></i></div></div>`).join(''); }
+    const e = $('p' + i), crew = s.crew[i], men = `Crew ${crew.up} of 4${crew.held ? `, ${crew.held} captured` : ''}`, key = t.integrity.join() + men; e.classList.toggle('now', s.player === i && s.phase !== 'over');
+    if (e.dataset.key !== key) { e.dataset.key = key; e.innerHTML = `Player ${i + 1}` + [2, 1, 0].map(f => `<div class="floor">Floor ${f + 1}<div class="bar" title="${t.integrity[f]} %"><i style="width:${t.integrity[f]}%"></i></div></div>`).join('') + `<div class="floor">${men}</div>`; }
   });
   [...$('cameras').children].forEach((b, i) => b.setAttribute('aria-pressed', b === look ? !!spectator.glass : i === spectator.camera));
   look.hidden = mode !== 'here'; look.disabled = s.phase !== 'playing';

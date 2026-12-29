@@ -186,6 +186,8 @@ export class Commander {
       this.panel.mesh.updateMatrixWorld(true);
     }
     this.was = moment;
+    // While men are out, the way back is one press away
+    if (s.boarding.on !== this.wasBoarding) { if (s.boarding.on) this.board.page = 'boarding'; this.wasBoarding = s.boarding.on; }
     this.point(big); this.buttons();
     if (big) this.panel.show({ s: { phase: s.phase, player: s.player, winner: s.winner, reason: s.reason, canStart: s.canStart }, code: this.code, canWatch: true });
     else if (!over) this.board.show({ s: { ...s, boulder: null, towers: s.towers.map(t => ({ depth: t.depth, down: t.down, integrity: t.integrity })), missed: 0, problems: 0 }, page: this.board.page });

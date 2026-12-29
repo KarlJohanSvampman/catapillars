@@ -1,9 +1,10 @@
 // The match: joins the rules, both towers, the boulder in the air and the clock. It doesn't know who is watching or how orders are given.
 import * as THREE from 'three';
 import { Game, Field } from '../core/game.js';
-import { duelRules, gameRules, SIZES } from '../core/rules.js';
+import { duelRules, gameRules, boardingRules, SIZES } from '../core/rules.js';
 import { bearingWords, deg } from '../core/catapult.js';
 import { dig } from '../core/commands.js';
+import { Boarding, deckPlan, onSide } from '../core/boarding.js';
 import { Flight, applyHit, deadly } from '../core/land.js';
 import { V, mul, mad, sub, dot, add } from '../core/vec.js';
 import { Actors } from '../view/parts.js';
@@ -31,10 +32,12 @@ export class Duel {
     this.rubble = new Rubble(this.game.field, this.towers); this.rubble.root = this.actors.root;
     this.scene.add(buildField(this.game.field), this.actors.mesh, this.rubble.mesh);
     this.work = [new WorkQueue(), new WorkQueue()]; this.standingOn = 0; this.ending = this.timeUp = false; this.overFor = 0; this.watchFor = 0;
+    this.boarding = null;   // { player, side, theirSide, fight } from the order until the plank is back in its place
     this.flight = null; this.pointedSpot = -1; this.reply = ''; this.time = 0; this.log = [];
     this.game.onPhase.push(() => {
       this.ending = this.timeUp = false;
       if (this.game.phase !== 'over') this.reply = '';
+      if (this.game.phase === 'ready') for (const t of this.towers) t.sim.clearDead();
       for (const t of this.towers) {
         const own = this.game.phase === 'playing' && this.game.current === t.player;
         if (own === !!t.ownTurn) continue;
@@ -59,9 +62,60 @@ export class Duel {
   carry(command) { const r = this.current.carry(command); this.say(r.speaker, r.said); return r; }
   queue(player, start, busy, undo) { this.work[player].add(start, busy, undo); }
   ready() { if (this.canStart) this.game.ready(); }
-  endTurn() { if (this.canOrder) { this.ending = true; if (this.busy) this.say('Helmsman', 'Ending the turn as soon as this is done.'); } }
+  endTurn() {
+    // Ending the turn would leave them to be captured, and that must not happen by a slip of the finger
+    if (this.canOrder && this.boarding && !this.boarding.back) { const no = 'Our men are still boarding! Order them to fall back first.'; this.say('Crew', no); return no; }
+    if (this.canOrder) { this.ending = true; if (this.busy) this.say('Helmsman', 'Ending the turn as soon as this is done.'); }
+    return null;
+  }
   teleport(spot) { if (this.game.phase === 'playing') this.current.standOn(spot); }
   score(p) { const t = this.towers[p]; t.state.integrity = [0, 1, 2].map(f => t.walls.destroyed && f > 0 ? 0 : t.walls.integrity(f)); }
+
+  // ---------- boarding ----------
+  /** Why this player can't board now, or null. */
+  whyNotBoard(player) {
+    const sides = this.game.boardingSides(player), sim = this.towers[player].sim;
+    return this.boarding ? 'We are already at it, commander!' : sides.why ? sides.why : !sim.figures.some((f, i) => sim.fit(i)) ? 'Nobody is on their feet to do that, commander.' : null;
+  }
+  board(tower) {
+    const player = tower.player, no = this.whyNotBoard(player);
+    if (no) return { done: false, said: no };
+    if (!this.game.trySpend(boardingRules.cost)) return { done: false, said: `Boarding takes ${boardingRules.cost} action points and we have ${this.game.actionPoints}.` };
+    const b = this.boarding = { player, ...this.game.boardingSides(player), fight: null, back: false }, enemy = this.towers[1 - player];
+    this.queue(player, () => {
+      b.fight = new Boarding({ attacker: tower, defender: enemy, side: b.side, theirSide: b.theirSide, tell: (what, m) => this.heard(b, what, m) });
+      if (b.back) b.fight.fallBack();
+    }, () => this.boarding === b, () => { this.boarding = null; });
+    return { done: true, said: 'To the plank! Swords ready!' };
+  }
+  fallBack(tower) {
+    const b = this.boarding;
+    if (b?.player !== tower.player) return { done: false, said: 'None of our men are over there.' };
+    if (b.back) return { done: true, said: 'We are coming back already!' };
+    b.back = true; b.fight?.fallBack();
+    return { done: true, said: 'Fall back! Everyone back to the tower!' };
+  }
+  heard(b, what, m) {
+    const enemy = this.towers[1 - b.player], ours = m?.foe;
+    if (what === 'down') { this.say('Crew', 'The plank is down! Over we go!'); this.rubble.dust(enemy.fromDeck(onSide(b.theirSide, V(0, deckPlan.plankTop, 5.2))), 6, 0.5); }
+    if (what === 'help' && ours) this.say('Crew', 'Help! Over here!');
+    if (what === 'dead') this.say('Crew', ours ? 'We lost a man!' : 'One of theirs is down!');
+    if (what === 'freed') this.say('Crew', 'The cage is open! Our men are free!');
+    if (what === 'taken') this.say('Helmsman', 'They have captured our men!');
+    if (what === 'stowed') b.back = true;
+  }
+  stepBoarding(dt) {
+    const b = this.boarding, f = b?.fight;
+    if (f) {
+      if (this.timeUp) f.timeUp();
+      f.tick(dt);
+      const own = this.towers[b.player], enemy = this.towers[1 - b.player];
+      own.planks[b.side] = { raised: f.raised, tipped: f.tipped, crank: f.crankAngle }; enemy.hatch = f.hatch;
+      if (f.over) this.boarding = null;
+    }
+    // Without a crew the match is lost, whatever took them
+    for (const t of this.towers) if (this.game.phase !== 'over' && t.sim.started && t.sim.allGone) this.game.lose(t.player, `Player ${t.player + 1} has no crew left.`);
+  }
 
   launch(tower, shot, from, direction) { this.flight = new Flight(shot, from, direction); this.flight.target = this.towers[1 - tower.player]; }
   land(hit) {
@@ -99,6 +153,7 @@ export class Duel {
     }
     if (g.phase === 'ready' && this.standingOn !== g.current && !this.busy) this.standingOn = g.current;
     if (g.phase === 'over') this.overFor += dt;
+    this.stepBoarding(dt);
     for (const t of this.towers) t.update(dt);
     if (this.flight) {
       const hit = this.flight.advance(dt, g.field, this.flight.target.target);
@@ -123,6 +178,8 @@ export class Duel {
       phase: g.phase, player: g.current, turn: g.turnNumber, points: g.actionPoints, seconds: Math.ceil(g.secondsLeft), reply: this.reply, catapult: this.catapultStatus,
       ammo: { ...c.ammo }, canStart: this.canStart, canOrder: this.canOrder, showResult: this.showResult, winner: g.winner, reason: g.endReason, standing: this.standingOn, spot: this.own.spot,
       towers: this.towers.map(t => ({ at: t.at, turn: t.turn, depth: t.state.depth, integrity: t.state.integrity.map(Math.round), spot: t.spotPlace(t.spot), down: t.lowered[t.spot], fallen: t.walls.destroyed })),
+      boarding: { on: !!this.boarding, back: !!this.boarding?.back, why: g.phase === 'playing' ? this.whyNotBoard(g.current) : '' },
+      crew: this.towers.map(t => ({ up: t.sim.figures.filter((_, i) => !t.sim.isGone(i)).length, held: t.sim.figures.filter((_, i) => t.sim.isCaptured(i)).length })),
       boulder: this.boulder
     };
   }

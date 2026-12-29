@@ -138,3 +138,17 @@ test('words that are missing are kept for the player', () => {
   assert.deepEqual(desk.missed, [{ words: 'turn left quux', notKnown: 'quux' }])
 })
 test('the arm can be given with the words', () => { const t = makeTower(); new OrderDesk(t, book).give('aim over there', ARM); assert.equal(t.bearing, -35) })
+
+test('boarding and falling back', () => {
+  for (const w of ['board', 'board the enemy tower', 'attack!', 'to arms', 'drop the plank']) check(w, 'board the enemy tower')
+  check("don't board", '-')
+  const back = 'call the boarding crew back', out = { report: () => ({ ...makeTower().report(), boarding: true }), carry: () => ({ done: true, said: '', cost: 0 }) }
+  for (const w of ['fall back', 'retreat', 'withdraw', 'come back to the tower', 'get back here', 'everybody back', 'pull back now', 'run for it']) assert.equal(new OrderDesk(out, book).give(w).understood, back, w)
+  // With nobody out there, the player's own rows keep their meaning
+  check('fall back', '?'); check('come back', 'turn the tower around')
+})
+test('a column of the player\'s own takes over from the built-in names', () => {
+  const own = structuredClone(sheets); own.Commands.forEach((r, i) => { while (r.length < 11) r.push(''); r.push(['BOARD', 'board', 'yo ho ho'][i] ?? '') })
+  const b = new PhraseBook(own); assert.deepEqual(b.problems, [])
+  check('yo ho ho', 'board the enemy tower', b); check('storm them', '?', b)
+})

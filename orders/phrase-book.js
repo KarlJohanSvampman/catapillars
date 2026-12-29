@@ -4,10 +4,22 @@ import { readSpreadsheet } from './spreadsheet.js'
 
 const COMMANDS = ['MOVE', 'TURN', 'AIM', 'LOAD', 'FIRE', 'BURROW', 'UNBURROW', 'LOWER PLATFORM', 'RAISE PLATFORM', 'UNLOAD', 'END TURN']
 
+// Orders that are newer than the player's spreadsheet. They work from here until the sheet has a column of that name, which then takes over.
+const NEWER = {
+  'BOARD': {
+    names: ['board', 'attack', 'storm', 'invade', 'raid', 'capture'],
+    phrases: ['BOARD', 'BOARD enemy', 'BOARD them', 'BOARD their tower', 'BOARD their ship', 'BOARD enemy ship', 'BOARD now', 'boarding party', 'start boarding', 'drop plank', 'lower plank', 'crank plank', 'drop bridge', 'lower bridge', 'to arms', 'swords out', 'draw swords', 'draw your swords']
+  },
+  'FALL BACK': {
+    names: ['fall back', 'fallback', 'retreat', 'withdraw', 'return', 'disengage', 'come home', 'get home', 'run for it'],
+    phrases: ['FALL BACK', 'FALL BACK to tower', 'FALL BACK to ship', 'sound retreat', 'back to tower']
+  }
+}
+
 const ACTIONS = [
   'MOVE', 'MOVE as far as possible', 'TURN', 'TURN around', 'BURROW', 'UNBURROW', 'AIM', 'AIM at a bearing', 'AIM straight ahead', 'AIM straight behind',
   'AIM where I point', 'AIM where I point, keep the pitch', 'AIM, change the pitch', 'AIM, set the pitch', 'AIM, change the last step',
-  'LOAD', 'LOAD the same again', 'UNLOAD', 'FIRE', 'LOAD and FIRE', 'AIM where I point and FIRE', 'LOWER PLATFORM', 'RAISE PLATFORM', 'END TURN', 'REPORT',
+  'LOAD', 'LOAD the same again', 'UNLOAD', 'FIRE', 'LOAD and FIRE', 'AIM where I point and FIRE', 'LOWER PLATFORM', 'RAISE PLATFORM', 'END TURN', 'REPORT', 'BOARD', 'FALL BACK',
   'ASK which rock', 'ASK where to aim', 'ASK tower or catapult', 'ASK how much pitch', 'ASK for a quarter turn', 'ASK to turn around first', 'ASK which way for the tower'
 ]
 const SLOTS = ['{number}', '{amount}', '{far}', '{change}', '{side}', '{way}', '{size}', '{there}']
@@ -54,7 +66,17 @@ export class PhraseBook {
     this.#readWords(rows('Words'))
     this.#readNames(rows('Commands'))
     this.#readQuantifiers(rows('Quantifiers'))
-    this.#readPhrases(rows('Phrases'))
+    const newer = Object.entries(NEWER)
+    for (const [command, { names }] of newer) if (!this.names.has(command)) {
+      const taken = new Set([...this.names.values()].flat().map(n => n.join(' ')))
+      const free = names.filter(n => !taken.has(this.tokens(n).join(' ')))
+      this.names.set(command, free.map(n => this.tokens(n)))
+      this.spoken.names.set(command, free)
+    }
+    const phrases = rows('Phrases')
+    this.#readPhrases(phrases)
+    for (const [command, more] of newer)
+      if (!phrases.some(r => r[0].toUpperCase() === command)) this.#readPhrases([[], ...more.phrases.map(p => [command, p])], true)
     const none = this.quantifiers.find(q => q.phrase === 'nothing said')
     this.quantifiers = this.quantifiers.filter(q => q !== none)
     this.nothingSaid = { turn: none?.turn ?? 10, pitch: none?.pitch ?? 5 }
@@ -90,7 +112,7 @@ export class PhraseBook {
     rows[0].forEach((head, c) => {
       const command = head.toUpperCase().replace(/\s+/g, ' ')
       if (!command) return
-      if (!COMMANDS.includes(command)) return this.problems.push(`Commands: the game has no command ${command}. The top row must hold ${COMMANDS.join(', ')}.`)
+      if (!COMMANDS.includes(command) && !NEWER[command]) return this.problems.push(`Commands: the game has no command ${command}. The top row must hold ${COMMANDS.join(', ')}.`)
       const names = []
       // The command's own name always works, also when it is not in the list
       for (const name of [command, ...rows.slice(1).map(r => r[c] ?? '')]) {
@@ -134,11 +156,12 @@ export class PhraseBook {
     })
   }
 
-  #readPhrases(rows) {
+  /** builtIn phrases give way when the player's own list already says something else. */
+  #readPhrases(rows, builtIn = false) {
     // Longest first, so that UNBURROW isn't read as BURROW
     const commands = [...this.names.keys()].sort((a, b) => b.length - a.length)
     const pattern = new RegExp(`(?<![\\w])(${commands.map(escape).join('|') || '(?!)'})(?![\\w])`, 'g')
-    const seen = new Map()
+    const seen = builtIn ? new Map(this.phrases.map(p => [p.tokens.join(' '), p])) : new Map()
     rows.forEach(([kind = '', phrase = ''], r) => {
       if (r === 0 || (!kind && !phrase)) return
       const problem = text => this.problems.push(`Phrases, row ${r + 1}: ${text}`)
@@ -155,6 +178,7 @@ export class PhraseBook {
       if (!tokens.length) return problem('the phrase is empty or has only words that are skipped.')
       if (NEEDS[action] && !tokens.includes(NEEDS[action])) return problem(`${action} needs ${NEEDS[action]} in the phrase.`)
       const key = tokens.join(' '), before = seen.get(key)
+      if (before && builtIn) return
       if (before && before.action !== action) return problem(`without the skipped words it is the same as row ${before.row}, which does "${before.action}".`)
       seen.set(key, { action, row: r + 1 })
       this.phrases.push({ action, tokens })

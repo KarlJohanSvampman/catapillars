@@ -9,6 +9,9 @@ import { Walls } from '../core/damage.js';
 import { TowerCommands, sharedPoints } from '../core/commands.js';
 import { CrewSim, CREW, starAt } from '../core/crew.js';
 import { cupAt } from '../core/land.js';
+import { pointOf, K } from '../core/knight.js';
+import { deckPlan } from '../core/boarding.js';
+import { eye } from '../view/mesh.js';
 import { buildTower } from '../view/parts.js';
 
 const DEG = Math.PI / 180, STRIDES = 5, STRIDES_TURN = 3, SAG = 3.2;
@@ -43,8 +46,10 @@ export class Tower {
       platform: down => this.movePlatform(down),
       platformLowered: () => this.lowered[this.spot],
       endTurn: () => duel.endTurn(),
-      refusal: () => this.sim.anyoneFit ? null : 'Nobody is left on their feet to do that, commander.'
+      board: () => duel.board(this), fallBack: () => duel.fallBack(this), boarding: () => duel.boarding?.player === player,
+      refusal: () => duel.boarding ? 'Not while our men are boarding, commander.' : this.sim.anyoneFit ? null : 'Nobody is left on their feet to do that, commander.'
     });
+    this.planks = [0, 1, 2, 3].map(() => ({ raised: 0, tipped: 0, crank: 0 })); this.hatch = 0;
     this.pose(0, 0, 0); this.showCatapult();
   }
   /** One order that has been understood. The contract is described in core/commands.js. */
@@ -169,7 +174,7 @@ export class Tower {
     }
     if (!this.acting && !this.acts.length) this.shownAmmo = { ...this.catapult.ammo };
     this.spotHeight = this.spotHeight.map((h, i) => towards(h, this.spotGoal(i), T.spotSpeed * dt));
-    this.showCatapult(); this.showCrew(dt);
+    this.showCatapult(); this.showCrew(dt); this.showPlanks();
   }
   showCrew(dt) {
     const { sim, nodes: n } = this, put = (node, p, q) => { node.position.set(p.x, p.y, p.z); if (q) node.quaternion.set(q.x, q.y, q.z, q.w); };
@@ -181,11 +186,34 @@ export class Tower {
     n.carried.visible = sim.carriedRock >= 0;
     if (n.carried.visible) { put(n.carried, sim.rockPosition); n.carried.scale.setScalar(sim.sizes.rockRadius[sim.carriedRock]); }
     for (let i = 0; i < CREW; i++) {
-      const g = n.crew[i], there = sim.isVisible(i), dazed = there && sim.isDazed(i);
+      const g = n.crew[i], f = sim.figures[i], there = sim.isVisible(i), dazed = there && sim.isDazed(i);
+      // A man on the other tower moves with that tower's deck
+      const deck = f.aboard ? this.duel.towers[1 - this.player].nodes.top : n.top;
+      if (g.parent !== deck) deck.add(g);
       g.visible = there;
+      g.sword.visible = there && f.sword; if (f.sword) put(g.sword, pointOf(sim.partsOf(i)[8], V(0, -K.forearm, 0)), qalong(yaw(f.blade, f.yaw)));
+      this.showHealth(g, f, sim.headOf(i), there && this.duel.boarding?.fight?.phase === 'fight' && f.state !== 'dead' && f.state !== 'captured');
       if (there) g.parts.forEach((part, k) => put(part, sim.partsOf(i)[k].at, sim.partsOf(i)[k].turn));
       g.stars.forEach((s, k) => { s.visible = dazed; if (dazed) { const a = starAt(sim.headOf(i), k, this.time); put(s, a.at); s.rotation.set(0, a.yaw * DEG, 0); } });
     }
+  }
+  /** One green block for each hit a man can still take, turned to whoever is looking. */
+  showHealth(g, f, head, on) {
+    g.bar.visible = on; g.call.visible = on && f.help;
+    if (!on) return;
+    const deck = this.duel.towers[f.aboard ? 1 - this.player : this.player], at = deck.fromDeck(head), face = Math.atan2(eye.value.x - at.x, eye.value.z - at.z) - deck.turn * DEG;
+    g.bar.position.set(head.x, head.y + 0.42, head.z); g.bar.rotation.set(0, face, 0);
+    g.pips.forEach((p, k) => { p.visible = k < f.health; p.position.x = (k - (f.most - 1) / 2) * 0.2; });
+    g.bar.scale.x = 1; g.back.scale.x = f.most / 3;
+    if (f.help) { g.call.position.set(head.x, head.y + 0.62 + 0.06 * Math.sin(this.time * 14), head.z); g.call.rotation.set(0, face, 0); }
+  }
+  showPlanks() {
+    this.nodes.planks.forEach((n, i) => {
+      const p = this.planks[i], d = deckPlan;
+      n.visible = !this.walls.destroyed; n.position.y = d.plankTop + mix(-d.plankLength, d.lift, smooth(p.raised)); n.rotation.x = p.tipped * Math.PI / 2;
+      this.nodes.cranks[i].rotation.x = p.crank * DEG;
+    });
+    this.nodes.hatch.rotation.x = this.hatch * 1.9;
   }
   /** A boulder hit this tower somewhere. */
   shake(hit) {
