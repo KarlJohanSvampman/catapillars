@@ -2,6 +2,7 @@
 // Told what is about to happen, the crew walks there and keeps its hands on the moving parts.
 // Everything is measured in metres from the deck centre, +Z front.
 import { V, add, sub, mul, mad, dot, len, len2, norm, dist, lerp, yaw, ahead, clamp, clamp01, smooth, mix, fraction, wrap, DEG } from './vec.js';
+import { boardingRules } from './rules.js';
 import { K, PARTS, solve, stance, blend, pointOf, Ragdoll, DeckSolid } from './knight.js';
 
 export const crewSizes = {
@@ -48,8 +49,11 @@ export class CrewSim {
     this.deck = new DeckSolid(); this.catapultHands = 3; this.onLost = null;
     this.figures = Array.from({ length: CREW }, () => ({
       at: V(), state: 'up', dazed: false, dazedJustNow: false, downLeft: 0, riseTime: 0, fallenFor: 0, stagger: 0, body: new Ragdoll(), kneeling: [],
-      yaw: 0, arrived: false, doing: 'idle', pose: -1, sinceChange: 9, shown: null, left: null, phase: 0, pace: 0, way: V(), parts: [], miss: 0
+      yaw: 0, arrived: false, doing: 'idle', pose: -1, sinceChange: 9, shown: null, left: null, phase: 0, pace: 0, way: V(), parts: [], miss: 0,
+      // For boarding (core/boarding.js): hits he can still take, and whether he is on the other tower's deck
+      health: 0, most: 0, aboard: false, sword: false, help: false, blade: V(0, 0.8, 0.6), deck: null
     }));
+    for (const f of this.figures) f.health = f.most = boardingRules.hits[Math.floor(Math.random() * boardingRules.hits.length)];
     this.post = [0, 1, 2, 3]; this.ownTurn = false;
     this.job = null; this.next = null; this.turnWay = 1; this.nextWay = 0; this.rock = 0; this.nextRock = 0; this.loader = STARBOARD;
     this.winchSide = -1; this.loaderSide = 1; this.bringLeft = 9;
@@ -66,7 +70,11 @@ export class CrewSim {
   headOf(i) { return pointOf(this.figures[i].parts[1], V(0, 0.2, 0)); }
   working(i) { return this.figures[i].state === 'up'; }
   /** Able to work this turn, if not at this moment. */
-  fit(i) { return this.figures[i].state !== 'dead' && !this.figures[i].dazed; }
+  fit(i) { return !this.isGone(i) && !this.figures[i].dazed; }
+  /** Dead, or in the other tower's cage. */
+  isGone(i) { return this.figures[i].state === 'dead' || this.figures[i].state === 'captured'; }
+  isCaptured(i) { return this.figures[i].state === 'captured'; }
+  get allGone() { return this.figures.every((_, i) => this.isGone(i)); }
   get anyoneFit() { return this.figures.some((_, i) => this.fit(i)); }
   /** How fast the catapult works: 1 with three hands, two thirds with two, one third with one. */
   get pace() { return Math.max(1, this.catapultHands) / this.hits.fullCrew; }
@@ -124,7 +132,9 @@ export class CrewSim {
     if (this.wedging && this.post[this.loader] !== WINCHMAN) { this.winchAngle -= 110 * this.pace * dt; this.cranking = 0.1; }
     this.stepHelm(dt);
     this.figures.forEach((f, i) => {
-      if (f.state !== 'up') this.fall(f, i, dt);
+      if (f.state === 'away') return;   // moved by core/boarding.js
+      if (f.state === 'captured') this.show(f, this.standing(f, i), 'captured', dt);
+      else if (f.state !== 'up') this.fall(f, i, dt);
       else if (this.post[i] === HELMSMAN) this.stepHelmsman(f, dt);
       else this.stepHand(f, i, dt);
     });
@@ -456,7 +466,12 @@ export class CrewSim {
   }
 
   // ---- What boulders do to the crew ----
-  turnStarted() { this.ownTurn = true; }
+  turnStarted() {
+    this.ownTurn = true;
+    for (const f of this.figures) if (f.state !== 'dead' && f.state !== 'captured') f.health = Math.min(f.most, f.health + boardingRules.healPerTurn);
+  }
+  /** Takes away the dead who lie on a deck. */
+  clearDead() { for (const f of this.figures) if (f.state === 'dead' && f.body.at && f.body.hips.y > -1) f.fallenFor = 9; }
   /** This tower's own turn is over. A dazed figure has now missed it. */
   turnEnded() {
     this.ownTurn = false;
@@ -473,7 +488,7 @@ export class CrewSim {
     const h = this.hits, way = len2(velocity) > 0.01 ? norm(velocity) : V(0, -1, 0);
     const sideHit = point.y < -0.2 || DeckSolid.out(point) > DeckSolid.inner - 0.15;
     for (const f of this.figures) {
-      if (f.state === 'dead' || !f.parts.length) continue;
+      if (f.state === 'dead' || f.state === 'captured' || !f.parts.length) continue;
       const limp = f.state === 'down', middle = limp ? f.body.middle : pointOf(f.parts[0], V(0, 0.2, 0)), from = sub(middle, point), level = V(from.x, 0, from.z);
       // Direct: the rock's path runs through the body on its way in.
       const off = mad(from, way, -clamp(dot(from, way), -6, 0.5));
@@ -496,14 +511,14 @@ export class CrewSim {
     }
   }
   /** Everyone loses their footing, as when the tower falls. */
-  tumble() { for (const f of this.figures) if (f.state !== 'dead' && f.parts.length) { this.goLimp(f, V(0, 1.5, 0)); f.downLeft = 99; } }
+  tumble() { for (const f of this.figures) if (f.state !== 'dead' && f.state !== 'captured' && f.parts.length) { this.goLimp(f, V(0, 1.5, 0)); f.downLeft = 99; } }
   goLimp(f, velocity) {
     if (f.state === 'down') f.body.shove(velocity); else f.body.drop(f.parts, velocity);
     f.state = 'down'; f.arrived = false; f.pace = 0; f.stagger = 0;
   }
   fall(f, i, dt) {
     if (f.state === 'rising') { this.rise(f, i, dt); return; }
-    f.body.tick(dt, this.deck); f.body.show(f.parts);
+    f.body.tick(dt, f.deck ?? this.deck); f.body.show(f.parts);
     const hips = f.body.hips;
     f.at = V(hips.x, 0, hips.z);
     if (f.state === 'dead') { if (hips.y < this.deck.groundY + 1) f.fallenFor += dt; return; }

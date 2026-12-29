@@ -5,6 +5,7 @@ import { V, add, mul, mix, lerp } from '../core/vec.js';
 import { T, spotAt } from '../core/tower.js';
 import { K, PARTS } from '../core/knight.js';
 import { crewSizes } from '../core/crew.js';
+import { deckPlan as P } from '../core/boarding.js';
 import { Shape, Places, toon } from './mesh.js';
 
 const STONE_DARK = 0xB3AA94, DECK = 0xB8AC92, PIT = 0x8A7F6C, METAL = 0x4F6B66, BRASS = 0xE0A030, WINDOW = 0x33424A, WOOD = 0xC98B4B, WOOD_DARK = 0x94602F, ROCK = 0x8E959B, ROPE = 0xE8D9A8;
@@ -49,6 +50,7 @@ const block = (s, color, side, in0, out0, a0, a1, y0, y1, outline = true) => {
 function deck(s, player) {
   const edge = 5, thick = 0.3, half = T.spotWidth / 2 + T.spotGap, near = T.spotDistance - half, far = T.spotDistance + half;
   for (let side = 0; side < 8; side++) {
+    if (side === P.hatchSide / 45) { cage(s, side, edge, thick); continue; }
     if (side % 2 === 0) { wall(s, DECK, side, 0.01, edge, -thick, 0.01, edge, 0, false); continue; }
     // Diagonal sides carry a platform, so the deck is built around a square hole.
     wall(s, DECK, side, 0.01, near, -thick, 0.01, near, 0, false); wall(s, DECK, side, far, edge, -thick, far, edge, 0, false);
@@ -66,8 +68,7 @@ function deck(s, player) {
     block(s, YELLOW, side, far - 0.1, far, -0.1, 0.1, -0.75, -0.45);   // a lantern, so the lowered platform is not a blank box
   }
   // Flagstone joints give the eye a sense of size
-  for (let side = 0; side < 8; side += 2) for (const o of [3, 4]) block(s, STONE_DARK, side, o, o + 0.03, -o * HALF * 0.95, o * HALF * 0.95, 0, 0.004, false);
-  block(s, WOOD_DARK, 6, 3.4, 4.5, -0.55, 0.55, 0, 0.06); block(s, BRASS, 6, 3.5, 3.6, -0.2, 0.2, 0.06, 0.1);   // closed hatch
+  for (let side = 0; side < 8; side += 2) for (const o of side === P.hatchSide / 45 ? [] : [3, 4]) block(s, STONE_DARK, side, o, o + 0.03, -o * HALF * 0.95, o * HALF * 0.95, 0, 0.004, false);
   s.bar(METAL, V(), V(0, 0.06, 0), 4.4, 4.4, 24);
   // Helm stand and lever boxes
   const z = 4.05;
@@ -79,6 +80,39 @@ function deck(s, player) {
   s.box(TEAM[player], V(0, -3.6, 5.05), V(1.9, 4.4, 0.15)); s.box(YELLOW, V(0, -3.1, 5.14), V(0.9, 0.9, 0.04), false);
   s.prism(BRASS, 6, 0.9, 2.6, 0.07, 0.07, V(0, 0, -5.25)); s.box(TEAM[player], V(0.7, 2.15, -5.25), V(1.3, 0.8, 0.06));
 }
+
+/** The deck on one side with a hole in it, and under the hole a cage for captured crew. */
+function cage(s, side, edge, thick) {
+  const { hatchNear: near, hatchFar: far, hatchHalf: half, cageDeep: deep } = P;
+  wall(s, DECK, side, 0.01, near, -thick, 0.01, near, 0, false); wall(s, DECK, side, far, edge, -thick, far, edge, 0, false);
+  for (const k of [-1, 1]) {
+    const ring = y => [on(side, near, k * half, y), on(side, far, k * half, y), on(side, far, k * far * HALF, y), on(side, near, k * near * HALF, y)];
+    s.solid(DECK, false, ring(-thick), ring(0));
+  }
+  for (const [a, b, c, d] of [[far, far + 0.08, -half - 0.08, half + 0.08], [near - 0.08, near, -half - 0.08, half + 0.08], [near, far, half, half + 0.08], [near, far, -half - 0.08, -half]]) block(s, BAR_IRON, side, a, b, c, d, 0, 0.05);
+  const n = 2.4, f = 3.98, w = 1.15, bar = (o, a) => s.bar(BAR_IRON, on(side, o, a, -deep), on(side, o, a, -thick), 0.06, 0.06, 4);
+  block(s, WOOD_DARK, side, n - 0.05, f + 0.05, -w - 0.05, w + 0.05, -deep - 0.12, -deep);
+  for (let k = 0; k <= 6; k++) { const a = -w + k * w / 3; bar(n, a); bar(f, a); }
+  for (let k = 1; k <= 4; k++) { const o = n + k * (f - n) / 5; bar(o, -w); bar(o, w); }
+}
+/** Iron bars over the cage, hinged on the side of the wall. */
+function hatch(s) {
+  const w = P.hatchFar - P.hatchNear, h = P.hatchHalf;
+  for (const z of [-0.04, -w / 2, -w + 0.04]) s.bar(BAR_IRON, V(-h, 0.03, z), V(h, 0.03, z), 0.07);
+  for (let k = 0; k <= 5; k++) { const x = -h + 0.03 + k * (2 * h - 0.06) / 5; s.bar(BAR_IRON, V(x, 0.03, 0), V(x, 0.03, -w), 0.05); }
+}
+/** The boarding plank, standing up. z points away from the tower. */
+const plank = (player, front) => s => {
+  const l = P.plankLength, w = P.plankWidth, t = P.plankThick, n = 3;
+  for (let k = 0; k < n; k++) s.box(k % 2 ? WOOD_DARK : WOOD, V((k - 1) * w / n, l / 2, t / 2), V(w / n - 0.02, l, t));
+  for (let k = 0; k < 6; k++) s.box(BAR_IRON, V(0, 0.5 + k * (l - 1) / 5, t / 2), V(w + 0.06, 0.12, t + 0.05));
+  // The front one hangs before the banner, so it carries the badge
+  if (front) { s.box(TEAM[player], V(0, l - 4.1, t + 0.03), V(1, 1.3, 0.05)); s.box(YELLOW, V(0, l - 4.1, t + 0.07), V(0.7, 0.7, 0.04), false); }
+};
+const crankStand = s => { s.box(WOOD_DARK, V(0, 0.45, 0), V(0.16, 0.9, 0.3)); s.box(BRASS, V(0, 0.85, 0), V(0.2, 0.2, 0.36)); s.bar(ROPE, V(-0.35, 0.85, 0.05), V(-0.08, 0.85, 0.05), 0.2, 0.2, 8); };
+const crankHandle = s => { const g = P.crankGrip; s.bar(BAR_IRON, V(-0.38, 0, 0), V(0.16, 0, 0), 0.07, 0.07, 6); s.bar(BAR_IRON, V(0.14, 0, 0), V(0.14, g, 0), 0.06); s.bar(WOOD, V(0.14, g, 0), V(0.52, g, 0), 0.07, 0.07, 6); };
+const sword = s => { s.box(LEATHER, V(0, 0, 0), V(0.045, 0.2, 0.045)); s.box(BRASS, V(0, 0.11, 0), V(0.05, 0.05, 0.26)); s.box(HELM, V(0, 0.52, 0), V(0.025, 0.78, 0.075)); s.solid(HELM, true, [V(-0.012, 0.91, -0.037), V(0.012, 0.91, -0.037), V(0.012, 0.91, 0.037), V(-0.012, 0.91, 0.037)], [V(-0.004, 1.02, -0.006), V(0.004, 1.02, -0.006), V(0.004, 1.02, 0.006), V(-0.004, 1.02, 0.006)]); };
+const call = s => { s.bar(YELLOW, V(0, 0.16, 0), V(0, 0.5, 0), 0.07, 0.15); s.box(YELLOW, V(0, 0.05, 0), V(0.1, 0.1, 0.1)); };
 
 function wheel(s) {
   const rim = 0.456, n = 12, at = (k, r) => V(Math.cos(k * 2 * Math.PI / n) * r, Math.sin(k * 2 * Math.PI / n) * r, 0);
@@ -197,7 +231,15 @@ export function buildTower(actors, player) {
   n.rack = { small: [[0.75, -4.3, 0.2], [1.15, -4.6, 0.2]], medium: [[0.1, -4.45, 0.3]], large: [[-0.85, -4.45, 0.4]] };
   for (const size in n.rack) n.rack[size] = n.rack[size].map(([x, z, radius]) => { const b = node(n.top, V(x, 0.14 + radius, z), boulder); b.scale.setScalar(radius); return b; });
   n.carried = node(n.top, V(), boulder);
-  n.crew = [0, 1, 2, 3].map(i => { const g = node(n.top); g.parts = PARTS.map(p => node(g, V(), knight(p, i === 0, TEAM[player]))); g.stars = [0, 1, 2].map(() => node(g, V(), star)); return g; });
+  n.crew = [0, 1, 2, 3].map(i => { const g = node(n.top); g.parts = PARTS.map(p => node(g, V(), knight(p, i === 0, TEAM[player]))); g.stars = [0, 1, 2].map(() => node(g, V(), star));
+    g.sword = node(g, V(), sword); g.bar = node(g); g.back = node(g.bar, V(), s => s.box(DARK, V(), V(0.66, 0.17, 0.03)));
+    g.pips = [0, 1, 2].map(() => node(g.bar, V(0, 0, 0.02), s => s.box(0x86F05A, V(), V(0.17, 0.11, 0.03), false))); g.call = node(g, V(), call); return g;
+  });
+  // One plank and one crank on each of the four sides that can face another tower
+  const sides = [0, 1, 2, 3].map(i => { const q = node(n.top); q.rotation.y = i * Math.PI / 2; return q; });
+  n.planks = sides.map((q, i) => node(q, V(0, P.plankTop - P.plankLength, P.plankOut), plank(player, i === 0)));
+  n.cranks = sides.map(q => { const at = V(P.crankAlong - 0.33, 0, P.crankOut); node(q, at, crankStand); return node(q, add(at, V(0, P.crankHeight, 0)), crankHandle); });
+  const lid = node(n.top, V(-P.hatchFar, 0, 0)); lid.rotation.y = P.hatchSide * Math.PI / 180; n.hatch = node(lid, V(), hatch);
   n.commander = node(n.spots[0], V(), commander(player));
   return n;
 }

@@ -50,13 +50,18 @@ export class OrderBoard extends Board {
     this.box(4, 4, w - 8, 92, TEAM[s.player], 30, 8);
     this.text(`Player ${s.player + 1}`, m, 32, 40, { color: '#fff' }); this.text(`${s.points} points`, w / 2, 32, 40, { color: '#fff', align: 'center', width: 260 });
     this.text(clock(s.seconds), w - m, 32, 40, { color: s.seconds <= 15 ? SUN : '#fff', align: 'right', width: 200 });
-    const tab = (w - m * 2 - 16) / 2;
-    ['helm', 'catapult'].forEach((p, i) => this.button({ label: p === 'helm' ? 'Helm' : 'Catapult', do: 'page', page: p, fill: page === p ? '#9ad66e' : PAPER }, m + i * (tab + 16), 112, tab, 72, 36));
+    const pages = ['helm', 'catapult', 'boarding'], tab = (w - m * 2 - 16 * 2) / 3;
+    pages.forEach((p, i) => this.button({ label: p[0].toUpperCase() + p.slice(1), do: 'page', page: p, fill: page === p ? '#9ad66e' : PAPER }, m + i * (tab + 16), 112, tab, 72, 36));
     let y = 200;
     for (const g of buttons(s, s.step)[page]) {
-      this.text(g.title, m, y, 26); y += 34;
+      y += Math.max(34, this.text(g.title, m, y, 26, { lines: 3 }) + 3);
       const n = g.list.length, gap = 12, bw = (w - m * 2 - gap * (n - 1)) / n;
       g.list.forEach((b, i) => this.button(b, m + i * (bw + gap), y, bw, 78)); y += 92;
+    }
+    if (page === 'boarding') {
+      const crew = (c, who) => `${who} crew: ${c.up} of 4${c.held ? `, ${c.held} captured` : ''}`;
+      this.text(crew(s.crew[s.player], 'Our'), m, y + 20, 30); this.text(crew(s.crew[1 - s.player], 'Their'), m, y + 62, 30);
+      this.text('Order them to fall back before the time runs out. Whoever is still over there is captured.', m, y + 120, 26, { bold: false, lines: 3 });
     }
     y = 712;
     this.text(s.catapult, m, y, 25, { bold: false, lines: 1 }); y += 34;

@@ -34,6 +34,17 @@ export const duelRules = {
   dugDeep: { large: 2 }             // only at level 2
 };
 
+export const boardingRules = {
+  cost: 2,                // action points; falling back is free
+  // Decided by Karl-Johan: 66% of swings fail, 70% of those are evaded and the rest blocked, half the blocks strike back and always hit.
+  failShare: 0.66, evadeShare: 0.7, parryShare: 0.5,
+  hits: [2, 3],           // each man can take one of these, by chance
+  helpWithin: 7,          // metres from which one man comes to help
+  // Guesses
+  healPerTurn: 1,         // hits a wounded man gets back when his own turn starts
+  crankSeconds: 7, fallSeconds: 1.6, freeSeconds: 2.5, restSeconds: 0.9, reach: 1.15
+};
+
 export const damageRules = {
   collapseAtPercent: 50,
   small: 5, medium: 11, large: 20,  // percent of one floor, square hit at full speed

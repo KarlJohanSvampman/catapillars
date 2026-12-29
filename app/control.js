@@ -1,14 +1,14 @@
 // What a player can do, whichever screen or hand it comes from: buttons, typed words, speech or a pointing arm.
 // Both the computer's page and the board in VR draw the same groups of buttons from here.
 import { OrderDesk, phraseBookFromXlsx } from '../orders/index.js';
-import { gameRules as G, SIZES } from '../core/rules.js';
+import { gameRules as G, boardingRules as B, SIZES } from '../core/rules.js';
 
 const STEPS = [1, 2, 5, 10, 20, 45, 90], KEPT = 'catapillars-orders';
 const order = (label, kind, amount, extra = {}) => ({ label, command: { kind, amount, ...extra } });
 
 /** Buttons for a status (see Duel.status), so that they can be drawn from plain data. */
 export function buttons(s, step) {
-  const p = s.points, deep = s.towers[s.player].depth, down = s.towers[s.player].down, on = (b, ok) => ({ ...b, off: !ok || !s.canOrder });
+  const p = s.points, deep = s.towers[s.player].depth, down = s.towers[s.player].down, on = (b, ok) => ({ ...b, off: !ok || !s.canOrder || s.boarding.on && !/Platform|fallBack/.test(b.command.kind) });
   return {
     helm: [
       { title: deep ? 'Forward (rise first)' : 'Forward, squares', small: true, list: [1, 2, 3, 4, 5, 6].map(n => on(order(String(n), 'forward', n), !deep && n <= p)) },
@@ -21,6 +21,9 @@ export function buttons(s, step) {
       { title: 'Aim', list: [on(order('Left', 'aimBy', -step), p > 0), on(order('Right', 'aimBy', step), p > 0), on(order('Lower', 'pitchBy', -step), p > 0), on(order('Higher', 'pitchBy', step), p > 0)] },
       { title: s.loaded ? `A ${s.loaded} rock is in the cup` : 'Load a rock', list: SIZES.map(z => on(order(`${z[0].toUpperCase()}${z.slice(1)} ${s.ammo[z]}`, 'load', 0, { size: z }), !s.loaded && s.ammo[z] > 0 && p > 0)) },
       { title: 'Throw', list: [on(order('Fire!', 'fire'), !!s.loaded && p > 0), on(order('Take it out', 'unload'), !!s.loaded && p > 0)] }
+    ],
+    boarding: [
+      { title: s.boarding.on ? 'Our men are out!' : s.boarding.why || 'They are right next to us', list: [on(order(`Board (${B.cost} points)`, 'board'), !s.boarding.why && p >= B.cost), on(order('Fall back!', 'fallBack'), s.boarding.on && !s.boarding.back)] }
     ]
   };
 }

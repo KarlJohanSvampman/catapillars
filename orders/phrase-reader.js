@@ -53,6 +53,8 @@ export class PhraseReader {
 
     const { tokens, held } = this.#tokens(words)
     const { row, unknown } = this.#cover(tokens)
+    // With men on the other tower, "come back" can only mean them, and there is no time for questions
+    if (tower.boarding && (tokens.includes('back') || row.some(f => ['FALL BACK', 'ASK to turn around first', 'TURN around'].includes(f.phrase.action)))) return { commands: [{ kind: 'fallBack', amount: 0 }] }
     const state = { memory: { ...memory }, lastLoaded, depth: tower.depth }
     let problem = null, understood = 0
     const steps = [], say = []
@@ -221,6 +223,8 @@ export class PhraseReader {
       case 'LOAD the same again': return state.lastLoaded ? { commands: [{ kind: 'load', amount: 0, size: state.lastLoaded }] } : { asks: WHICH_ROCK }
       case 'UNLOAD': return one('unload')
       case 'FIRE': return one('fire')
+      case 'BOARD': return one('board')
+      case 'FALL BACK': return one('fallBack')
       case 'LOWER PLATFORM': return one('lowerPlatform')
       case 'RAISE PLATFORM': return one('raisePlatform')
       case 'END TURN': return one('endTurn')

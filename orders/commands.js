@@ -5,6 +5,7 @@
  *           burrow, rise (one level each), lowerPlatform, raisePlatform
  * Catapult: aimBy (degrees from the present aim, + is starboard), aimTo (degrees from the tower's front, + is starboard),
  *           pitchBy (degrees, + is up), pitchTo (degrees above the horizon), load (size 'small' | 'medium' | 'large'), unload, fire
+ * Crew:     board (crank down the plank and fight on the enemy's deck), fallBack (everyone comes home)
  * Turn:     endTurn
  */
 export const degrees = d => `${Number(Math.abs(d).toFixed(2))}\u00b0`
@@ -33,6 +34,8 @@ export function describe({ kind, amount, size }) {
     case 'load': return `load a ${size} rock`
     case 'unload': return 'take the rock out'
     case 'fire': return 'fire'
+    case 'board': return 'board the enemy tower'
+    case 'fallBack': return 'call the boarding crew back'
     case 'endTurn': return 'end the turn'
     default: throw new Error('Unknown command ' + kind)
   }

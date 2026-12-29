@@ -25,6 +25,8 @@ export class TowerCommands {
     this.platform = () => ({ done: false, said: 'There is no platform.' });
     this.platformLowered = () => false;
     this.endTurn = () => game.endTurn();
+    this.board = this.fallBack = () => ({ done: false, said: 'There is no crew for that.' });
+    this.boarding = () => false;
     /** Why nobody can take the helm or work the catapult right now, or null. */
     this.refusal = () => null;
   }
@@ -46,7 +48,11 @@ export class TowerCommands {
         const before = this.game.actionPoints, r = this.platform(kind === 'lowerPlatform');
         return answer('Helmsman', r.done, r.said, before - this.game.actionPoints);
       }
-      case 'endTurn': this.endTurn(); return answer('Helmsman', true, 'Ending the turn.');
+      case 'board': case 'fallBack': {
+        const before = this.game.actionPoints, r = this[kind]();
+        return answer('Crew', r.done, r.said, before - this.game.actionPoints);
+      }
+      case 'endTurn': { const no = this.endTurn(); return no ? answer('Crew', false, no) : answer('Helmsman', true, 'Ending the turn.'); }
     }
     return answer('Helmsman', false, "I don't know that order.");
   }
@@ -58,7 +64,7 @@ export class TowerCommands {
       aimCost: c.rules.turnCost, pitchCost: c.rules.pitchCost, loadCost: c.rules.loadCost, fireCost: c.rules.fireCost,
       depth: g.towers[this.player].depth, maxDepth: r.maxBurrowDepth,
       bearing: c.bearing, pitch: c.pitch, loaded: c.loaded, ...c.ammo,
-      platformLowered: this.platformLowered(),
+      platformLowered: this.platformLowered(), boarding: this.boarding(),
       turnId: g.phase === 'over' ? -1 : g.turnNumber * 2 + g.current
     };
   }

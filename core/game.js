@@ -158,6 +158,13 @@ export class Game {
     }
     return refuse("I don't know that order.");
   }
+  /** Which sides face each other when the towers stand on neighbouring squares, 0 front, 1 right, 2 back, 3 left. Otherwise { why }. */
+  boardingSides(player) {
+    const own = this.towers[player], enemy = this.towers[1 - player], h = [0, 1, 2, 3].find(k => sameCell(stepCell(own.cell, k), enemy.cell));
+    if (h === undefined) return { why: 'We can only board from the square right next to them, not diagonally.' };
+    if (own.depth !== enemy.depth) return { why: `The plank only reaches a deck as high as ours. ${own.depth < enemy.depth ? 'They are dug in deeper' : 'We are dug in deeper'}.` };
+    return { side: (h - own.heading + 4) % 4, theirSide: (h + 2 - enemy.heading + 4) % 4 };
+  }
   /** Null when the square is free. */
   whatBlocks(c) {
     if (!this.field.contains(c)) return 'The edge of the field is';

@@ -12,6 +12,12 @@ In the Quest 2 browser press **Play in the headset**. On a computer press **Play
 - Computer: buttons or typed orders. W A D walk and turn, Q E dig and rise, Tab next platform, hold V to speak, 1 to 6 cameras, Z spyglass.
   Drag to turn the camera, right-drag or Shift-drag to move it, wheel to zoom.
 
+## Boarding
+Stand on a square right next to the other tower (not diagonal, and equally deep) and order "board the enemy tower" (B on a computer).
+The crew cranks up the plank on that side, lets it fall and fights on the other deck. Order "fall back" (B again) before the time runs out:
+whoever is still over there goes into the cage under that deck. A later boarding frees them. A side without any crew has lost.
+Odds, hits and times are in `boardingRules` in `core/rules.js`.
+
 ## Files
 - `core/` the rules and simulations, plain JavaScript without three.js. All balance numbers are in `core/rules.js`.
 - `view/` shapes and drawing. Every moving part sits in one of two meshes, placed by a small texture (`view/mesh.js`).
@@ -24,6 +30,6 @@ In the Quest 2 browser press **Play in the headset**. On a computer press **Play
 All game code uses the axes of the earlier Unity version: +Z ahead, +X right, turning clockwise. Only the shader and the cameras mirror Z for WebGL.
 
 ## Tests (Node 22)
-    node --import ./tests/loader.mjs --test tests/duel.test.mjs tests/scene.test.mjs tests/spyglass.test.mjs
+    node --import ./tests/loader.mjs --test tests/*.test.mjs
 
 Watching uses the public PeerJS meeting point to connect the two browsers. `?meet=host:port` uses your own.
