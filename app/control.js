@@ -62,9 +62,11 @@ export class Control {
     const r = this.duel.carry({ kind: 'aimTo', amount: p.bearing });
     if (r.done) this.duel.carry({ kind: 'pitchTo', amount: Math.min(75, Math.max(5, p.pitch)) });
   }
-  talk(down) {
+  talk(down, point) {
+    const off = 'Speech is off. Turn on voice orders on the start page.';
+    if (down && !this.voice?.ready) this.voiceState ||= off; else if (!down && this.voiceState === off) this.voiceState = '';
     if (down) { this.talkTurn = this.turnId; this.talkPoint = undefined; this.voice?.start(); }
-    else { this.talkPoint = this.pointing(); this.voice?.stop(); }
+    else { this.talkPoint = point === undefined ? this.pointing() : point; this.voice?.stop(); }
   }
   get turnId() { const g = this.duel.game; return `${g.turnNumber}.${g.current}.${g.phase}`; }
   /** Words arrive a moment after the button is let go. They are dropped if the turn has passed on. */
