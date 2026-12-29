@@ -79,7 +79,7 @@ export class BigPanel extends Board {
     if (over) this.text(s.reason, w / 2, 190, 42, { ...mid, lines: 2 });
     else {
       this.text(s.canStart ? 'Sit or stand as you want to play, look straight ahead, then point here and pull the trigger.' : 'Wait until everything has come to rest.', w / 2, 170, 38, { ...mid, lines: 3 });
-      this.text('Hold A or X to speak an order. Squeeze the grip to aim where that arm points. Point at a yellow marker to go there.', w / 2, 320, 29, { ...mid, lines: 3, bold: false });
+      this.text('Hold A or X to speak an order. Squeeze the grip to aim where that arm points. Point at a yellow marker to go there. The spyglass hangs on your belt: squeeze the grip to take it, and hold it to your eye.', w / 2, 306, 27, { ...mid, lines: 4, bold: false });
     }
     this.button(over ? { label: 'Play again', do: 'again' } : { label: 'Ready', do: 'ready', off: !s.canStart }, w / 2 - 190, 440, 380, 100, 52);
     if (canWatch && code) this.text(`To watch on a computer, open the same page and enter ${code}`, w / 2, 570, 28, { ...mid, bold: false });

@@ -8,12 +8,14 @@ In the Quest 2 browser press **Play in the headset**. On a computer press **Play
 ## Controls
 - Headset: orders on the left hand, point and pull the trigger with the right. Hold A or X to speak. Squeeze the grip to aim the catapult where that arm points.
   Point at a yellow marker to go to that platform. Thumbstick turns the view.
-- Computer: buttons or typed orders. W A D walk and turn, Q E dig and rise, Tab next platform, hold V to speak, 1 to 6 cameras.
+  The spyglass hangs on the right of your belt: hold the grip to take it, look into the near end, and let go to put it back.
+- Computer: buttons or typed orders. W A D walk and turn, Q E dig and rise, Tab next platform, hold V to speak, 1 to 6 cameras, Z spyglass.
   Drag to turn the camera, right-drag or Shift-drag to move it, wheel to zoom.
 
 ## Files
 - `core/` the rules and simulations, plain JavaScript without three.js. All balance numbers are in `core/rules.js`.
 - `view/` shapes and drawing. Every moving part sits in one of two meshes, placed by a small texture (`view/mesh.js`).
+  `spyglass.js` is the tube, its camera and the numbers for zoom, sharpness and steadiness.
 - `app/` `duel.js` joins it all; `tower.js` plays orders; `control.js` is what a player can do; `commander.js` and `board.js` VR;
   `spectator.js` cameras; `link.js` watching by code; `main.js` the page.
 - `orders/` understanding of words and speech, including offline speech recognition.
@@ -22,6 +24,6 @@ In the Quest 2 browser press **Play in the headset**. On a computer press **Play
 All game code uses the axes of the earlier Unity version: +Z ahead, +X right, turning clockwise. Only the shader and the cameras mirror Z for WebGL.
 
 ## Tests (Node 22)
-    node --import ./tests/loader.mjs --test tests/duel.test.mjs tests/scene.test.mjs
+    node --import ./tests/loader.mjs --test tests/duel.test.mjs tests/scene.test.mjs tests/spyglass.test.mjs
 
 Watching uses the public PeerJS meeting point to connect the two browsers. `?meet=host:port` uses your own.

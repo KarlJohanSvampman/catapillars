@@ -34,12 +34,12 @@ export class Spectator {
   /** Switches the camera and forgets how it was turned. The free camera starts where the last one was. */
   choose(i) {
     const free = i === 4 && this.shown;
-    this.camera = i; this.turned = 0; this.tilt = 0; this.offset = V();
+    this.camera = i; this.glass = false; this.turned = 0; this.tilt = 0; this.offset = V();
     this.distance = [0, 42, 46, this.size * 1.05, free ? Math.max(20, this.shown.distance) : 60, 24][i];
     if (i === 4) { this.fixed = free ? { at: this.shown.centre, yaw: this.shown.yaw, pitch: this.shown.pitch } : { at: V(0, 10, 0), yaw: 30, pitch: -25 }; }
     this.at = null;
   }
-  rotate(dx, dy) { const k = this.camera === 0 ? 0.12 : 0.25; this.turned += dx * k * (this.camera === 0 ? -1 : 1); this.tilt += dy * k * (this.camera === 0 ? 1 : -1); }
+  rotate(dx, dy) { const k = this.camera === 0 ? this.glass ? 0.02 : 0.12 : 0.25; this.turned += dx * k * (this.camera === 0 ? -1 : 1); this.tilt += dy * k * (this.camera === 0 ? 1 : -1); }
   zoom(by) { if (this.camera === 0) this.lens = clamp((this.lens ?? 65) * by, 20, 85); else this.distance = clamp(this.distance * by, 6, this.size * 2.2); }
   pan(dx, dy) {
     if (this.camera === 0 || !this.shown) return;
@@ -80,7 +80,7 @@ export class Spectator {
     this.shown = { centre, yaw: y, pitch: p, distance: this.distance };
     camera.position.set(eye.x, eye.y, -eye.z);
     if (this.distance > 0) camera.lookAt(centre.x, centre.y, -centre.z); else camera.rotation.set(p * DEG, -y * DEG, 0, 'YXZ');
-    const lens = this.camera === 0 ? this.lens ?? 65 : 50;
+    const lens = this.camera === 0 ? this.glass ? 65 : this.lens ?? 65 : 50;
     if (camera.fov !== lens) { camera.fov = lens; camera.updateProjectionMatrix(); }
   }
 }
