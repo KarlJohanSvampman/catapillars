@@ -6,6 +6,7 @@ import { Spectator, CAMERAS } from './spectator.js';
 import { Commander } from './commander.js';
 import { Host, Watcher } from './link.js';
 import { eye, hidden } from '../view/mesh.js';
+import { Spyglass } from '../view/spyglass.js';
 import { loadPhraseBook, createVoice } from '../orders/index.js';
 
 const $ = id => document.getElementById(id), set = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
@@ -28,6 +29,7 @@ function fresh() {
 }
 fresh(); control.again = fresh;
 const spectator = new Spectator(duel.game.field, canvas);
+const glass = new Spyglass(); scene.add(glass.root);   // for the computer. The headset has its own, on the commander's belt
 
 // ---------- the start page ----------
 function go(to) { mode = to; document.body.className = to; $('extra').open = false; }
@@ -59,6 +61,9 @@ for (const id of ['list', 'list2']) $(id).onchange = async e => {
 
 // ---------- playing on the screen ----------
 CAMERAS.forEach((name, i) => { const b = document.createElement('button'); b.textContent = `${i + 1} ${name}`; b.onclick = () => { spectator.choose(i); b.blur(); }; $('cameras').append(b); });
+const look = document.createElement('button'); look.textContent = 'Z Spyglass'; $('cameras').append(look);
+function useGlass(on) { if (on && spectator.camera !== 0) spectator.choose(0); spectator.glass = on; }
+look.onclick = () => { useGlass(!spectator.glass); look.blur(); };
 $('form').onsubmit = e => { e.preventDefault(); control.give($('words').value, null); $('words').value = ''; };
 $('end').onclick = () => control.press({ do: 'end' });
 $('go').onclick = () => { if (status.phase === 'over') { fresh(); spectator.choose(1); } else control.press({ do: 'ready' }); };
@@ -72,6 +77,7 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (k === 'enter' && e.target === document.body) { if (!$('cover').hidden) $('go').click(); else $('words').focus(); e.preventDefault(); }
   if (k === 'v') held(true);
+  if (k === 'z') useGlass(!spectator.glass);
   const kind = { w: 'forward', a: 'turnLeft', d: 'turnRight', q: 'burrow', e: 'rise' }[k];
   if (kind) control.press({ command: { kind, amount: 1 } });
   if (k === 'tab') { duel.teleport((duel.current.spot + 1) % 4); e.preventDefault(); }
@@ -100,7 +106,8 @@ function showPage(s) {
     const e = $('p' + i), key = t.integrity.join(); e.classList.toggle('now', s.player === i && s.phase !== 'over');
     if (e.dataset.key !== key) { e.dataset.key = key; e.innerHTML = `Player ${i + 1}` + [2, 1, 0].map(f => `<div class="floor">Floor ${f + 1}<div class="bar" title="${t.integrity[f]} %"><i style="width:${t.integrity[f]}%"></i></div></div>`).join(''); }
   });
-  [...$('cameras').children].forEach((b, i) => b.setAttribute('aria-pressed', i === spectator.camera));
+  [...$('cameras').children].forEach((b, i) => b.setAttribute('aria-pressed', b === look ? !!spectator.glass : i === spectator.camera));
+  look.hidden = mode !== 'here'; look.disabled = s.phase !== 'playing';
   set('catapult', s.catapult); set('heard', s.voiceState || (s.heard ? `“${s.heard}”` : '')); $('end').disabled = !s.canOrder;
   set('missedtitle', s.missed.length ? 'Words that are not in the list:' : 'Words the crew did not know will show up here.');
   const m = s.missed.map(x => `${x.notKnown} (in “${x.words}”)`).join('\n');
@@ -127,11 +134,18 @@ function frame(now) {
     if (mode === 'start') { turned += dt * 3; spectator.camera !== 3 && spectator.choose(3); spectator.turned = turned; spectator.tilt = 30; spectator.distance = 230; }
     spectator.place(camera, status, dt, status.head);
     hidden.value = spectator.camera === 0 && status.phase !== 'over' ? duel.towers[status.standing].nodes.commander.part : -1;   // not the inside of one's own head
+    if (mode !== 'here' || status.phase !== 'playing') spectator.glass = false;
+    const on = glass.root.visible = !!spectator.glass, near = on ? 0.03 : 0.1;
+    if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
+    // In front of the eye, between the bars at the top and the orders below
+    if (on) { glass.root.quaternion.copy(camera.quaternion); glass.root.position.set(0, 0.012, -0.09).applyQuaternion(camera.quaternion).add(camera.position); }
+    glass.aim(dt, on);
     if (mode !== 'start') showPage(status);
   }
+  (renderer.xr.isPresenting ? commander.glass : glass).render(renderer, duel.scene);
   camera.updateMatrixWorld(); at.setFromMatrixPosition(camera.matrixWorld); eye.value.set(at.x, at.y, -at.z);
   renderer.render(scene, camera);
 }
 renderer.setAnimationLoop(frame);
 // For tests, and for looking under the hood in the browser's console
-globalThis.game = { get duel() { return duel; }, get status() { return status; }, get host() { return host; }, control, commander, spectator, renderer, frame };
+globalThis.game = { get duel() { return duel; }, get status() { return status; }, get host() { return host; }, control, commander, spectator, glass, renderer, frame };

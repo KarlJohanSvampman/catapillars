@@ -105,7 +105,7 @@ export class Places {
 const vertex = (outline, parts) => `
 precision highp float; precision highp int; precision highp sampler2D;
 in vec3 position, normal, grow; in vec4 tint; ${parts ? 'in float part; uniform sampler2D places; uniform float hidden;' : ''}
-uniform mat4 projectionMatrix, viewMatrix; uniform vec3 eye; uniform float thick, least;
+uniform mat4 projectionMatrix, viewMatrix; uniform vec3 eye; uniform float thick, least, zoom;
 out mediump vec3 shade;
 void main() {
   ${parts ? `int k = int(part + 0.5) * 3; ivec2 t = ivec2(k % 192, k / 192);
@@ -116,13 +116,14 @@ void main() {
   #define TURN(v) (v)`}
   ${outline ? `vec3 g = TURN(grow); float l = length(g);
   // Widens with distance, so that far towers keep a visible line
-  if (l > 0.0) at += g / l * length(grow) * clamp(distance(at, eye) * thick, least, 0.32);
+  if (l > 0.0) at += g / l * length(grow) * clamp(distance(at, eye) * thick * zoom, least, 0.32);
   shade = vec3(${INK});` : `vec3 n = TURN(normal); float lit = dot(n / max(length(n), 1e-5), vec3(-0.449, 0.798, -0.399));
   shade = tint.rgb * (lit > 0.25 ? 1.0 : lit > -0.2 ? 0.874 : 0.72);`}
   gl_Position = projectionMatrix * viewMatrix * vec4(at.x, at.y, -at.z, 1.0);
 }`;
 const fragment = 'precision mediump float; in mediump vec3 shade; out vec4 color; void main() { color = vec4(shade, 1.0); }';
 export const eye = { value: new THREE.Vector3() };         // the camera, in the game's axes
+export const zoom = { value: 1 };                          // below 1 for a camera that brings things closer
 export const hidden = { value: -1 };                       // the part that is the viewer's own body
 
 /** One or two draw calls: the filled shape, and the same shape blown up and inside out as its outline. */
@@ -131,7 +132,7 @@ export function toon(shape, places = null, { outline = true, thick = 0.0024, lea
   for (const line of outline ? [false, true] : [false]) {
     const material = new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: vertex(line, !!places), fragmentShader: fragment, side: line ? THREE.BackSide : THREE.FrontSide,
-      uniforms: { places: { value: places?.texture }, eye, hidden, thick: { value: thick }, least: { value: least } }
+      uniforms: { places: { value: places?.texture }, eye, hidden, zoom, thick: { value: thick }, least: { value: least } }
     });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.renderOrder = line ? 1 : 0;

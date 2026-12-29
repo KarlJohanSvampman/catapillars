@@ -3,9 +3,12 @@ import * as THREE from 'three';
 import { V, add, sub, yaw, wrap } from '../core/vec.js';
 import { T } from '../core/tower.js';
 import { hidden } from '../view/mesh.js';
+import { GLASS, Spyglass, slide, looksInto } from '../view/spyglass.js';
 import { OrderBoard, BigPanel } from './board.js';
 
 const DEG = Math.PI / 180, REACH = 0.4, HANGING = -40, SEATED = 1.35;
+// The spyglass hangs on the right of the belt, seen from the eyes. A hand takes it within REACHED of its middle.
+const BELT = { right: 0.2, down: 0.5, ahead: 0.26 }, REACHED = 0.18, IN_HAND = 0.2, NEAR = 0.1;
 const game = v => V(v.x, v.y, -v.z);
 const p3 = new THREE.Vector3(), d3 = new THREE.Vector3(), q3 = new THREE.Quaternion();
 const paint = (color, extra) => new THREE.MeshBasicMaterial({ color, ...extra });
@@ -21,7 +24,8 @@ export class Commander {
     this.ray = new THREE.Mesh(new THREE.BoxGeometry(0.0025, 0.0025, 1).translate(0, 0, -0.5), paint(0xffd23f, { transparent: true, depthTest: false })); this.ray.renderOrder = 23;
     this.dot = new THREE.Mesh(new THREE.SphereGeometry(0.005, 10, 8), paint(0xffffff, { transparent: true, depthTest: false })); this.dot.renderOrder = 24;
     for (const m of [this.panel.mesh.material, this.board.mesh.material]) m.depthTest = false;
-    this.rig.add(this.panel.mesh, this.dot);
+    this.glass = new Spyglass(); this.glassHand = null; this.body = 0;
+    this.rig.add(this.panel.mesh, this.dot, this.glass.root);
     this.controllers = [0, 1].map(i => {
       const c = renderer.xr.getController(i), glove = new THREE.Group();
       // A gauntlet: cuff and fist, with its outline as an inside-out shell
@@ -29,11 +33,12 @@ export class Commander {
         const g = new THREE.Mesh(new THREE.BoxGeometry(w + line * 0.008, w * 0.8 + line * 0.008, l + line * 0.008), paint(line ? 0x221c24 : color, { side: line ? THREE.BackSide : THREE.FrontSide }));
         g.position.z = z; glove.add(g);
       }
-      c.add(glove); this.rig.add(c);
+      c.add(glove); c.userData.glove = glove; this.rig.add(c);
       c.addEventListener('connected', e => { c.userData.input = e.data; this.hands[e.data.handedness] = c; if (e.data.handedness === 'left') { c.add(this.board.mesh); this.board.mesh.position.set(0, 0.16, -0.06); this.board.mesh.rotation.x = -0.6; } else c.add(this.ray); });
-      c.addEventListener('disconnected', () => { for (const h in this.hands) if (this.hands[h] === c) delete this.hands[h]; c.userData.input = null; });
+      c.addEventListener('disconnected', () => { for (const h in this.hands) if (this.hands[h] === c) delete this.hands[h]; if (this.glassHand === c) this.glassHand = null; c.userData.input = null; });
       c.addEventListener('selectstart', () => this.trigger(c));
-      c.addEventListener('squeezestart', () => { const p = this.armOf(c); if (p && this.duel.canOrder) { this.control.aimAt(p); this.buzz(c, 0.6, 40); } });
+      c.addEventListener('squeezestart', () => { if (this.takeGlass(c)) return; const p = this.armOf(c); if (p && this.duel.canOrder) { this.control.aimAt(p); this.buzz(c, 0.6, 40); } });
+      c.addEventListener('squeezeend', () => { if (this.glassHand === c) { this.glassHand = null; this.buzz(c, 0.2, 15); } });
       return c;
     });
     this.keys = new Map();
@@ -51,7 +56,7 @@ export class Commander {
     xr.setFoveation(1);
     try { if (session.supportedFrameRates?.includes(72)) await session.updateTargetFrameRate(72); } catch { /* keeps its own rate */ }
     this.rig.add(this.camera); this.camera.add(this.curtain); this.dark = 1; this.settle = 0; this.gone = null; this.was = ''; this.centre();
-    session.addEventListener('end', () => { this.rig.remove(this.camera); this.camera.remove(this.curtain); hidden.value = -1; this.held = null; this.keys.clear(); this.control.voice?.stop(); this.duel.pointedSpot = -1; this.onEnd?.(); });
+    session.addEventListener('end', () => { this.rig.remove(this.camera); this.camera.remove(this.curtain); hidden.value = -1; this.held = null; this.glassHand = null; this.glass.live = false; this.camera.near = NEAR; this.camera.updateProjectionMatrix(); this.keys.clear(); this.control.voice?.stop(); this.duel.pointedSpot = -1; this.onEnd?.(); });
   }
   leave() { this.renderer.xr.getSession()?.end(); }
 
@@ -61,7 +66,7 @@ export class Commander {
   /** Puts the head over the middle of the platform, whatever way the player moved in the room. */
   centre() { const h = this.inRoom; this.stand = { x: h.x, z: h.z, raise: this.stand.raise }; }
   /** At the start of a turn: facing the tower's front, and lifted when sitting, so that everyone sees over the wall. */
-  measure() { const h = this.inRoom; this.turned = -h.yaw; this.stand = { x: h.x, z: h.z, raise: h.y < SEATED && h.y > 0.3 ? T.eye - h.y : 0 }; }
+  measure() { const h = this.inRoom; this.turned = -h.yaw; this.stand = { x: h.x, z: h.z, raise: h.y < SEATED && h.y > 0.3 ? T.eye - h.y : 0 }; this.body = h.yaw; }
   placeRig() {
     const t = this.duel.own;
     // When the tower falls, the commander stays in the air and watches, because falling with it would make anyone sick
@@ -84,6 +89,36 @@ export class Commander {
     }
     return best;
   }
+  // ---------- the spyglass ----------
+  /** How far a hand is from the spyglass on the belt. */
+  fromGlass(c) { return p3.set(0, 0, -GLASS.length / 2).applyMatrix4(this.glass.root.matrix).distanceTo(c.position); }
+  takeGlass(c) {
+    if (!this.glass.root.visible || this.glassHand || this.fromGlass(c) > REACHED) return false;
+    this.glassHand = c; this.nearGlass = null; this.buzz(c, 0.5, 30); return true;
+  }
+  placeGlass(dt, there) {
+    const g = this.glass, r = g.root, h = this.inRoom, c = this.glassHand; r.visible = there;
+    if (!there) this.glassHand = null;
+    // The belt follows the head only when it turns far, so that looking down at it doesn't push it away
+    const off = wrap(h.yaw - this.body); if (Math.abs(off) > 40) this.body = wrap(h.yaw - Math.sign(off) * 40);
+    let live = false;
+    for (const x of this.controllers) x.userData.glove.position.z = 0;
+    if (this.glassHand) {
+      r.scale.setScalar(1); r.quaternion.copy(c.quaternion); r.position.set(0, 0, IN_HAND).applyQuaternion(c.quaternion).add(c.position); r.updateMatrix();
+      const eyes = () => { const back = r.matrix.clone().invert(); return [-0.032, 0.032].map(x => new THREE.Vector3(x, 0, 0).applyMatrix4(this.camera.matrix).applyMatrix4(back)); };
+      const push = slide(eyes()); if (push) { r.position.add(d3.set(0, 0, -push).applyQuaternion(r.quaternion)); r.updateMatrix(); c.userData.glove.position.z = -push; }   // the fist goes along
+      live = looksInto(eyes());
+    } else {
+      const a = this.body * DEG, s = Math.sin(a), k = Math.cos(a);
+      r.position.set(h.x + s * BELT.ahead + k * BELT.right, h.y - BELT.down + GLASS.length / 2, -(h.z + k * BELT.ahead - s * BELT.right));
+      r.rotation.set(-Math.PI / 2, 0, 0); r.updateMatrix();
+      const was = this.nearGlass; this.nearGlass = there ? Object.values(this.hands).find(x => this.fromGlass(x) < REACHED) ?? null : null;
+      if (this.nearGlass && this.nearGlass !== was) this.buzz(this.nearGlass, 0.15, 10);
+      r.scale.setScalar(this.nearGlass ? 1.12 : 1);
+    }
+    g.aim(dt, live);
+    const near = this.glassHand ? 0.03 : NEAR; if (this.camera.near !== near) { this.camera.near = near; this.camera.updateProjectionMatrix(); }
+  }
   trigger(c) {
     if (c !== this.pointer) return;
     if (this.aimed?.b) {
@@ -95,11 +130,12 @@ export class Commander {
   get pointer() { return this.hands.right ?? this.hands.none ?? this.hands.left; }
   point(big) {
     const c = this.pointer, was = this.aimed?.id ?? this.duel.pointedSpot; this.aimed = null; this.duel.pointedSpot = -1;
-    this.ray.visible = this.dot.visible = !!c; for (const b of [this.board, this.panel]) b.hover = null;
-    if (!c) return;
+    const busy = !c || c === this.glassHand || this.glass.live;
+    this.ray.visible = this.dot.visible = !busy; for (const b of [this.board, this.panel]) b.hover = null;
+    if (busy) return;
     const { from, way } = this.lineOf(c), caster = this.caster ??= new THREE.Raycaster(); caster.set(from, way);
     let far = 3;
-    const panels = [big ? this.panel : null, !big && this.hands.left && c !== this.hands.left ? this.board : null].filter(Boolean);
+    const panels = [big ? this.panel : null, this.board.mesh.visible && this.hands.left && c !== this.hands.left ? this.board : null].filter(Boolean);
     for (const b of panels) {
       const hit = caster.intersectObject(b.mesh, false)[0];
       if (hit) { far = hit.distance; this.aimed = b.at(hit.uv) ?? { id: 'panel' }; b.hover = this.aimed.id; this.dot.position.copy(this.rig.worldToLocal(hit.point)); }
@@ -141,7 +177,8 @@ export class Commander {
     this.dark += Math.max(-dt * 2.5, Math.min(dt * 5, goal - this.dark));
     this.curtain.visible = this.dark > 0.01; this.curtain.material.opacity = this.dark;
     hidden.value = d.own.nodes.commander.part;
-    this.panel.mesh.visible = big; this.board.mesh.visible = !big && !over;
+    this.panel.mesh.visible = big; this.placeGlass(dt, !big);
+    this.board.mesh.visible = !big && !over && !this.glass.live && this.glassHand !== this.hands.left;
     const moment = `${s.phase}${s.player}${s.showResult}`;
     if (big && (this.was !== moment || !this.panelPut)) {
       // In front of the face, wherever the last player left it
