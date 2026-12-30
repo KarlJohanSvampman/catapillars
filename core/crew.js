@@ -494,7 +494,7 @@ export class CrewSim {
       const off = mad(from, way, -clamp(dot(from, way), -6, 0.5));
       const direct = Math.hypot(off.x, off.z) < 0.25 + radius && Math.abs(off.y) < (limp ? 0.3 : 0.85) + radius;
       const distance = len(from) / h.halfDistance;
-      const speed = direct ? h.directSpeed : h.speedAtPoint * Math.sqrt(Math.max(0, kilojoules) / h.hardestHit) / (1 + distance * distance);
+      const speed = direct ? h.directSpeed : h.speedAtPoint * Math.sqrt(clamp(kilojoules / h.hardestHit, 0, 1)) / (1 + distance * distance);
       const outward = V(middle.x, 0, middle.z), p = V(point.x, 0, point.z);
       const sameSide = len2(p) >= 0.01 && len2(outward) >= 0.01 && dot(norm(p), norm(outward)) > Math.cos(h.edgeAngle * DEG);
       if (sideHit && DeckSolid.inner - DeckSolid.out(middle) < h.tooCloseToEdge && sameSide) {

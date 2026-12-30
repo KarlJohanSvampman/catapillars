@@ -1,5 +1,5 @@
 import { catapultRules, SIZES } from './rules.js';
-import { DEG } from './vec.js';
+import { DEG, smooth } from './vec.js';
 
 export const deg = d => +Math.abs(d).toFixed(2) + '°';
 export const bearingWords = b => Math.abs(b) < 0.005 ? 'straight ahead' : Math.abs(b) > 179.995 ? 'straight behind' : `${deg(b)} to ${b < 0 ? 'port' : 'starboard'}`;
@@ -12,7 +12,8 @@ export class Shot {
     this.size = size; this.bearing = bearing; this.pitch = pitch;
     this.radius = rules.radius[size];
     this.mass = 4 / 3 * Math.PI * this.radius ** 3 * rules.stoneDensity;
-    this.speed = Math.sqrt(2 * rules.throwEnergy / (rules.armMass + this.mass));
+    const power = 1 + (rules.fullPower[size] - 1) * smooth((pitch - rules.minPitch) / (rules.fullPowerPitch - rules.minPitch));
+    this.speed = Math.sqrt(2 * rules.throwEnergy * power / (rules.armMass + this.mass));
     this.gravity = rules.gravity;
     this.vAlong = this.speed * Math.cos(pitch * DEG); this.vUp = this.speed * Math.sin(pitch * DEG);
   }

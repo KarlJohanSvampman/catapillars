@@ -56,6 +56,17 @@ test('bigger rocks fly less far and break more', () => {
   console.log('ranges', ranges.map(r => r.toFixed(0)), 'losses', losses.map(l => l.toFixed(1)));
   assert.ok(ranges[0] > ranges[1] && ranges[1] > ranges[2] && losses[0] > 0 && losses[0] < losses[1] && losses[1] < losses[2]);
 });
+test('the farthest throws go twice as far as at first, and flat ones still hit close by', () => {
+  // Measured from the middle of the deck to flat ground, before the throws were made stronger
+  const farthest = size => { let far = 0; for (let p = 5; p <= 75; p += 0.5) { const c = cupAt(p); far = Math.max(far, c.z + new Shot(size, 0, p).range(22 + c.y)); } return far; };
+  const before = { small: 153.6, medium: 118.7, large: 85.0 };
+  for (const size of SIZES) assert.ok(Math.abs(farthest(size) / before[size] - 2) < 0.03, `${size}: ${farthest(size)}`);
+  for (const size of SIZES) for (const away of [2, 3]) {
+    const m = facing(away);
+    m.towers[0].carry({ kind: 'pitchTo', amount: 5 }); m.towers[0].carry({ kind: 'load', size }); m.towers[0].carry({ kind: 'fire' });
+    assert.ok(!['ground', 'tree'].includes(m.last.what), `${size} at ${away}: ${m.last.what}`);
+  }
+});
 test('a dug-in tower keeps its buried floors, mends and still falls in the end', () => {
   const m = facing(4), g = m.game;
   g.give('burrow'); g.give('burrow');
