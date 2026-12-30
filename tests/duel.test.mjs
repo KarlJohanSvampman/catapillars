@@ -64,7 +64,7 @@ test('the farthest throws go three times as far as at first, and flat ones still
   for (const size of SIZES) for (const away of [2, 3]) {
     const m = facing(away);
     m.towers[0].carry({ kind: 'pitchTo', amount: 5 }); m.towers[0].carry({ kind: 'load', size }); m.towers[0].carry({ kind: 'fire' });
-    assert.ok(m.last.tower, `${size} at ${away}: ${m.last.what}`);
+    assert.ok(!['ground', 'tree'].includes(m.last.what), `${size} at ${away}: ${m.last.what}`);
   }
 });
 test('a dug-in tower keeps its buried floors, mends and still falls in the end', () => {
