@@ -213,7 +213,7 @@ export class Tower {
       n.visible = !this.walls.destroyed; n.position.y = d.plankTop + mix(-d.plankLength, d.lift, smooth(p.raised)); n.rotation.x = p.tipped * Math.PI / 2;
       this.nodes.cranks[i].rotation.x = p.crank * DEG;
     });
-    this.nodes.hatch.rotation.x = this.hatch * 1.9;
+    this.nodes.hatch.rotation.x = this.hatch * 1.9; this.nodes.front.visible = this.nodes.frontOnGround.visible = !this.walls.destroyed;
   }
   /** A boulder hit this tower somewhere. */
   shake(hit) {

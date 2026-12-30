@@ -9,7 +9,7 @@ import { deckPlan as P } from '../core/boarding.js';
 import { Shape, Places, toon } from './mesh.js';
 
 const STONE_DARK = 0xB3AA94, DECK = 0xB8AC92, PIT = 0x8A7F6C, METAL = 0x4F6B66, BRASS = 0xE0A030, WINDOW = 0x33424A, WOOD = 0xC98B4B, WOOD_DARK = 0x94602F, ROCK = 0x8E959B, ROPE = 0xE8D9A8;
-const GREEN = 0x3FA34D, RED = 0xD8412F, YELLOW = 0xFFD23F, IRON = 0x55645C, STEEL = 0x8D98A0, DIRT = 0x9B6E45, HOLE = 0x5E4330;
+const GREEN = 0x3FA34D, RED = 0xD8412F, ORANGE = 0xFF8A1F, YELLOW = 0xFFD23F, IRON = 0x55645C, STEEL = 0x8D98A0, DIRT = 0x9B6E45, HOLE = 0x5E4330;
 const BEAM = 0xB88047, BEAM_DARK = 0x805430, BAR_IRON = 0x545E66, CLOTH = 0xC73D33;
 const MAIL = 0x7C858D, HELM = 0xB9C2C9, DARK = 0x1E2226, LEATHER = 0x6B4226;
 export const TEAM = [0xD8433B, 0x2F6FC4];
@@ -212,6 +212,12 @@ const commander = player => s => {
   s.prism(TEAM[player], 8, 0, 1.35, 0.34, 0.2); s.prism(0xF0BE94, 8, 1.38, 1.66, 0.13, 0.13); s.prism(BRASS, 8, 1.62, 1.8, 0.17, 0.2);
 };
 
+/** Shows which way the tower faces, and so which way it walks. Lies flat here, pointing along +Z. */
+const frontArrow = s => {
+  const h = 0.09, head = y => [V(-0.75, y, 0.1), V(0.75, y, 0.1), V(0, y, 1.1)];
+  s.box(ORANGE, V(0, 0, -0.45), V(0.6, 2 * h, 1.1)); s.solid(ORANGE, true, head(-h), head(h));
+};
+
 /** All the nodes of one tower. */
 export function buildTower(actors, player) {
   const n = {}, node = (parent, at, draw) => actors.node(parent, at, draw);
@@ -225,6 +231,10 @@ export function buildTower(actors, player) {
   n.markers = n.spots.map(p => node(p, V(0, 1.1, 0), marker));
   n.wheel = node(n.top, V(0, 1.25, 4.05), wheel);
   n.forward = node(n.top, V(0.95, 0.3, 4.05), lever(GREEN)); n.drillLever = node(n.top, V(-0.95, 0.3, 4.05), lever(RED));
+  // Over the helm, with the tip raised so that it reads as an arrow from every standing spot. Stays below the lowest throw and inside the plank.
+  n.front = node(n.top, V(0, 2.45, 4.1), frontArrow); n.front.rotation.x = -25 * Math.PI / 180;
+  // The same arrow on the grass before its feet, for the cameras outside and for the other player
+  n.frontOnGround = node(n.tower, V(0, 0.18, 14.2), frontArrow); n.frontOnGround.scale.set(4, 2, 4);
   n.turntable = node(n.top, V(), turntable); n.winch = node(n.turntable, V(0, 0.8, -1.65), cranks);
   n.stop = node(n.turntable, V(0, 0.9, 0), stopBeam); n.arm = node(n.turntable, V(0, 0.9, 0), arm); n.cup = node(n.arm, V(0, 2.2, 0.3), boulder);
   const r = crewSizes;
