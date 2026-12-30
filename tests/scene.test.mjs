@@ -43,6 +43,8 @@ test('walking, turning, digging and a platform', () => {
   const t = d.towers[0];
   assert.ok(Math.abs(t.ground.z - d.game.field.worldZ(t.state.cell.z)) < 1e-6 && t.turn === 90 && t.depth === 1 && t.at.y === -6);
   assert.ok(Math.abs(t.spotHeight[0] + 2.2) < 1e-9);
+  const m = t.nodes.front.matrixWorld.elements;   // its third column is where the arrow points
+  assert.ok(m[8] > 0.8 && Math.abs(m[10]) < 1e-6, 'the arrow on the deck points east, the way the tower faces');
   finite(d);
 });
 test('a match by collapse, and the fallen tower comes to rest', () => {
