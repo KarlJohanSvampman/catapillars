@@ -3,6 +3,7 @@ Real Simulated Browser Embedded Virtual Action Duel In Three.JS Reality Turn-bas
 
 
 The whole duel in three.js with WebXR. No build step: serve this folder over https (or localhost) and open `index.html`.
+GitHub Pages publishes `main` at https://karljohansvampman.github.io/catapillars/ after every merge.
 In the Quest 2 browser press **Play in the headset**. On a computer press **Play on this screen**, or type the headset's code to watch.
 
 ## Controls
