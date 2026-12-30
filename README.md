@@ -16,6 +16,10 @@ In the Quest 2 browser press **Play in the headset**. On a computer press **Play
 - Computer: buttons or typed orders. W A D walk and turn, Q E dig and rise, Tab next platform, hold V to speak, 1 to 6 cameras, Z spyglass.
   Drag to turn the camera, right-drag or Shift-drag to move it, wheel to zoom.
 
+## Which way is forward
+An orange arrow over the helm and another on the grass before the tower's feet show the way it faces, which is the way it walks.
+It turns by 90 degrees at a time, or 180 when turned around. The catapult turns freely on its own.
+
 ## Boarding
 Stand on a square right next to the other tower (not diagonal, and equally deep) and order "board the enemy tower" (B on a computer).
 The crew cranks up the plank on that side, lets it fall and fights on the other deck. Order "fall back" (B again) before the time runs out:
