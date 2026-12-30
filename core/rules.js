@@ -17,7 +17,10 @@ export const catapultRules = {
   // Pitch is the angle above the horizon at which the boulder leaves the cup.
   minPitch: 5, maxPitch: 75, startPitch: 45,
   // The arm gives every throw the same energy, so heavier boulders leave slower.
-  throwEnergy: 380000,    // joules
+  throwEnergy: 380000,    // joules, at the lowest pitch
+  // Decided by Karl-Johan: the farthest throws go three times as far as at first. The crew winds harder the higher the pitch,
+  // up to this many times the energy at fullPowerPitch and above, so that flat throws can still hit a tower close by.
+  fullPower: { small: 3.33, medium: 3.42, large: 3.62 }, fullPowerPitch: 45,
   armMass: 500,           // kg
   stoneDensity: 2600,     // kg per cubic metre
   radius: { small: 0.20, medium: 0.30, large: 0.40 },
