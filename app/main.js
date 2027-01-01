@@ -89,16 +89,18 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { if (mode === 'here' && !typing(e) && e.key.toLowerCase() === 'v') held(false); });
 
-let drawn = '';
+let drawn = '', panel = 'tower', wasOut = false;   // the computer shows either the orders for the tower or those for a fight
 function drawOrders(s) {
-  const key = JSON.stringify([s.points, s.canOrder, s.player, s.towers[s.player].depth, s.towers[s.player].down, s.loaded, s.ammo, s.step, s.boarding]);
+  if (s.boarding.on !== wasOut) { wasOut = s.boarding.on; panel = wasOut ? 'battle' : 'tower'; }
+  const key = JSON.stringify([panel, s.points, s.canOrder, s.player, s.towers[s.player].depth, s.towers[s.player].down, s.loaded, s.ammo, s.step, s.boarding, s.battle, s.who, s.target]);
   if (key === drawn) return; drawn = key;
   const g = buttons(s, s.step), focus = document.activeElement?.dataset?.id;
-  $('groups').replaceChildren(...[...g.helm, ...g.catapult, ...g.boarding].map(({ title, list }) => {
+  const pick = { title: 'Orders for', list: [['The tower', 'tower'], ['Boarding and battle', 'battle']].map(([label, to]) => ({ label, lit: panel === to, to })) };
+  $('groups').replaceChildren(...[pick, ...panel === 'tower' ? [...g.helm, ...g.catapult] : [...g.boarding, ...g.battle.filter(x => x.title !== g.boarding[0].title)]].map(({ title, list }) => {
     const box = document.createElement('div'), row = document.createElement('div'); box.className = 'group'; box.append(title, row);
     row.append(...list.map(b => {
       const e = document.createElement(b.shown ? 'span' : 'button'); e.textContent = b.label;
-      if (!b.shown) { e.type = 'button'; e.disabled = !!b.off; e.dataset.id = title + b.label; e.onclick = () => control.press(b); } return e;
+      if (!b.shown) { e.type = 'button'; e.disabled = !!b.off; if (b.lit !== undefined) e.setAttribute('aria-pressed', b.lit); e.dataset.id = title + b.label; e.onclick = () => { if (b.to) panel = b.to; else control.press(b); }; } return e;
     }));
     return box;
   }));
@@ -108,7 +110,7 @@ function showPage(s) {
   set('who', `Player ${s.player + 1}`); set('points', `${s.points} points`); set('clock', clock(s.seconds)); $('clock').classList.toggle('short', s.seconds <= 15);
   set('reply', mode === 'watch' && watchState ? watchState : s.reply);
   s.towers.forEach((t, i) => {
-    const e = $('p' + i), crew = s.crew[i], men = `Crew ${crew.up} of 4${crew.held ? `, ${crew.held} captured` : ''}`, key = t.integrity.join() + men; e.classList.toggle('now', s.player === i && s.phase !== 'over');
+    const e = $('p' + i), crew = s.crew[i], men = `Crew ${crew.up} of ${crew.all}${crew.held ? `, ${crew.held} captured` : ''}`, key = t.integrity.join() + men; e.classList.toggle('now', s.player === i && s.phase !== 'over');
     if (e.dataset.key !== key) { e.dataset.key = key; e.innerHTML = `Player ${i + 1}` + [2, 1, 0].map(f => `<div class="floor">Floor ${f + 1}<div class="bar" title="${t.integrity[f]} %"><i style="width:${t.integrity[f]}%"></i></div></div>`).join('') + `<div class="floor">${men}</div>`; }
   });
   [...$('cameras').children].forEach((b, i) => b.setAttribute('aria-pressed', b === look ? !!spectator.glass : i === spectator.camera));

@@ -27,6 +27,17 @@ The crew cranks up the plank on that side, lets it fall and fights on the other 
 whoever is still over there goes into the cage under that deck. A later boarding frees them. A side without any crew has lost.
 Odds, hits and times are in `boardingRules` in `core/rules.js`.
 
+## Battle orders
+Each tower has eight men: a helmsman, three at the catapult and four soldiers. All of them fight. Battle orders cost no action points and last until they are changed.
+- **Attacking** (when we board): wide circle, star, box, all on one ("attack number 3"), flank ("flank number 3 from the left"). Without a number they go for the highest one.
+- **Defending** (when we are boarded, so give it beforehand on your own turn): wide circle along the walls, double circle back to back around the catapult, star, box.
+- An order that says neither "offensive" nor "defensive" holds for both, and during a boarding for the men who are out there.
+- **Groups**: "put 1 and 2 in alpha", "alpha flank number 5 from the right, bravo star". Alpha, Bravo, Cesar, Delta, Echo and Foxtrot. At the start there are two men in each of the first four.
+- During a boarding, numbers stand over everyone's heads, with the letter of the group on your own men.
+
+`core/formations.js` keeps the orders, `core/tactics.js` carries them out and has the numbers to tune. `orders/battle-reader.js` holds the words.
+A column with a formation's or group's name on the Commands sheet, such as STAR or ALPHA, replaces the words that are built in.
+
 ## Files
 - `core/` the rules and simulations, plain JavaScript without three.js. All balance numbers are in `core/rules.js`.
 - `view/` shapes and drawing. Every moving part sits in one of two meshes, placed by a small texture (`view/mesh.js`).

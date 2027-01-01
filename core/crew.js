@@ -1,8 +1,9 @@
-// The four figures on one tower top: a helmsman, one at the catapult's winch and two who push it round and fetch rocks.
+// The eight men on one tower top: a helmsman, one at the catapult's winch, two who push it round and fetch rocks, and four soldiers.
 // Told what is about to happen, the crew walks there and keeps its hands on the moving parts.
 // Everything is measured in metres from the deck centre, +Z front.
 import { V, add, sub, mul, mad, dot, len, len2, norm, dist, lerp, yaw, ahead, clamp, clamp01, smooth, mix, fraction, wrap, DEG } from './vec.js';
 import { boardingRules } from './rules.js';
+import { START_GROUPS } from './formations.js';
 import { K, PARTS, solve, stance, blend, pointOf, Ragdoll, DeckSolid } from './knight.js';
 
 export const crewSizes = {
@@ -21,7 +22,9 @@ export const hitRules = {
   downSeconds: 2, downSecondsPerSpeed: 1.6, downSecondsMost: 18, riseSeconds: 1.5,
   tooCloseToEdge: 1.4, edgeAngle: 60, fullCrew: 3
 };
-export const HELMSMAN = 0, WINCHMAN = 1, PORT = 2, STARBOARD = 3, CREW = 4;
+export const HELMSMAN = 0, WINCHMAN = 1, PORT = 2, STARBOARD = 3, CREW = 4, MEN = 8;   // the first CREW work the tower, the rest are soldiers
+/** Where the soldiers stand: on both sides, clear of the catapult's path, the cage's hatch and the edge. */
+const WATCH = [V(3.4, 0, 1.4), V(3.4, 0, -1.4), V(-3.4, 0, -1.4), V(-3.4, 0, 1.4)];
 const NOWHERE = -1, FOREARM = 7;
 const RACK = ['goToRack', 'lift', 'carryBack', 'putDown'], CUP = ['goToCup', 'lower', 'holdAtCup', 'grabFromCup'], CARRYING = [...RACK, ...CUP];
 const stride = pace => clamp(0.3 + 0.16 * pace, 0.3, 0.8);
@@ -47,7 +50,8 @@ export class CrewSim {
     /** Those on the floor only recover while a turn clock is running. */
     this.clockRunning = true;
     this.deck = new DeckSolid(); this.catapultHands = 3; this.onLost = null;
-    this.figures = Array.from({ length: CREW }, () => ({
+    this.figures = Array.from({ length: MEN }, (_, i) => ({
+      number: i + 1, group: START_GROUPS[i],   // the number stays with the man, also when he takes over another's work
       at: V(), state: 'up', dazed: false, dazedJustNow: false, downLeft: 0, riseTime: 0, fallenFor: 0, stagger: 0, body: new Ragdoll(), kneeling: [],
       yaw: 0, arrived: false, doing: 'idle', pose: -1, sinceChange: 9, shown: null, left: null, phase: 0, pace: 0, way: V(), parts: [], miss: 0,
       // For boarding (core/boarding.js): hits he can still take, and whether he is on the other tower's deck
@@ -62,7 +66,7 @@ export class CrewSim {
     this.helm = null; this.helmTime = 0; this.helmSeconds = 1; this.helmAmount = 0; this.wheelFrom = 0; this.signalYaw = 0;
   }
   partsOf(i) { return this.figures[i].parts; }
-  doingOf(i) { const f = this.figures[i]; return f.state !== 'up' ? f.state : this.post[i] === HELMSMAN ? 'helm ' + (this.helm ?? 'none') : f.doing; }
+  doingOf(i) { const f = this.figures[i]; return f.state !== 'up' ? f.state : i >= CREW ? f.doing : this.post[i] === HELMSMAN ? 'helm ' + (this.helm ?? 'none') : f.doing; }
   missOf(i) { const f = this.figures[i]; return f.sinceChange > 0.3 && f.arrived && f.state === 'up' && f.stagger <= 0 ? f.miss : 0; }
   isDazed(i) { return this.figures[i].dazed; }
   isLost(i) { return this.figures[i].state === 'dead'; }
@@ -75,7 +79,17 @@ export class CrewSim {
   isGone(i) { return this.figures[i].state === 'dead' || this.figures[i].state === 'captured'; }
   isCaptured(i) { return this.figures[i].state === 'captured'; }
   get allGone() { return this.figures.every((_, i) => this.isGone(i)); }
-  get anyoneFit() { return this.figures.some((_, i) => this.fit(i)); }
+  /** Somebody can work the tower. Soldiers don't, until one of them stands in. */
+  get anyoneFit() { return this.figures.some((_, i) => i < CREW && this.fit(i)); }
+  /** With nobody left to work the tower, one soldier takes over. Alone he is as slow as any lone survivor. */
+  standIn() {
+    if (this.anyoneFit) return;
+    const k = this.figures.findIndex((_, i) => i >= CREW && this.fit(i));
+    if (k < 0) return;
+    const gone = this.figures.findIndex((_, i) => this.isGone(i)), i = gone >= 0 && gone < CREW ? gone : HELMSMAN;
+    [this.figures[i], this.figures[k]] = [this.figures[k], this.figures[i]];
+    this.figures[i].arrived = false;
+  }
   /** How fast the catapult works: 1 with three hands, two thirds with two, one third with one. */
   get pace() { return Math.max(1, this.catapultHands) / this.hits.fullCrew; }
 
@@ -135,6 +149,7 @@ export class CrewSim {
       if (f.state === 'away') return;   // moved by core/boarding.js
       if (f.state === 'captured') this.show(f, this.standing(f, i), 'captured', dt);
       else if (f.state !== 'up') this.fall(f, i, dt);
+      else if (i >= CREW) this.stepSoldier(f, i, dt);
       else if (this.post[i] === HELMSMAN) this.stepHelmsman(f, dt);
       else this.stepHand(f, i, dt);
     });
@@ -144,6 +159,7 @@ export class CrewSim {
     this.started = true; this.lastLean = this.armLean; this.lastPitch = this.stopPitch;
     this.figures[HELMSMAN].at = V(0, 0, this.sizes.wheelAhead - 0.55);
     for (let i = 1; i < CREW; i++) { this.figures[i].at = this.station(i); this.figures[i].yaw = this.bearing; }
+    for (let i = CREW; i < MEN; i++) { const f = this.figures[i]; f.at = WATCH[i - CREW]; f.yaw = f.at.x < 0 ? -90 : 90; }
   }
 
   // ---- Who does what ----
@@ -229,7 +245,7 @@ export class CrewSim {
     if (this.catapultHands === 0) return;
     let there = true, settled = true;
     this.figures.forEach((f, i) => {
-      if (!this.working(i) || this.post[i] === HELMSMAN) return;
+      if (i >= CREW || !this.working(i) || this.post[i] === HELMSMAN) return;
       there &&= f.arrived; settled &&= f.sinceChange > 0.28;
     });
     const who = this.figures[this.loader];
@@ -237,6 +253,18 @@ export class CrewSim {
       : this.job === 'fire' ? there && this.jobTime > 0.7
       : this.job === 'load' ? who.doing === 'goToCup' || who.doing === 'holdAtCup'
       : this.job === 'unload' ? who.arrived && who.sinceChange > 0.28 && this.stepTime > 0.4 : true;
+  }
+
+  // ---- Soldiers ----
+  /** They keep a look-out over the wall, out of everyone's way. */
+  stepSoldier(f, i, dt) {
+    const goal = WATCH[i - CREW], out = Math.sign(goal.x), mouth = V(out * 2.7, 0, Math.sign(goal.z) * 0.8);
+    f.doing = 'watch out';
+    // Round the catapult on the clear path first, then out between the platforms
+    const near = Math.hypot(f.at.x - goal.x, f.at.z - goal.z) < 1.3, at = near ? goal : mouth;
+    this.walk(f, at, out * 90, this.sizes.walkSpeed * 0.7, dt, !near);
+    if (!near) f.arrived = false;
+    this.show(f, this.standing(f, i), 0, dt);
   }
 
   // ---- Catapult crew ----
@@ -467,7 +495,7 @@ export class CrewSim {
 
   // ---- What boulders do to the crew ----
   turnStarted() {
-    this.ownTurn = true;
+    this.ownTurn = true; this.standIn();
     for (const f of this.figures) if (f.state !== 'dead' && f.state !== 'captured') f.health = Math.min(f.most, f.health + boardingRules.healPerTurn);
   }
   /** Takes away the dead who lie on a deck. */

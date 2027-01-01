@@ -1,6 +1,7 @@
 // What a player can do, whichever screen or hand it comes from: buttons, typed words, speech or a pointing arm.
 // Both the computer's page and the board in VR draw the same groups of buttons from here.
 import { OrderDesk, phraseBookFromXlsx } from '../orders/index.js';
+import { GROUPS } from '../core/formations.js';
 import { gameRules as G, boardingRules as B, SIZES } from '../core/rules.js';
 
 const STEPS = [1, 2, 5, 10, 20, 45, 90], KEPT = 'catapillars-orders';
@@ -8,7 +9,10 @@ const order = (label, kind, amount, extra = {}) => ({ label, command: { kind, am
 
 /** Buttons for a status (see Duel.status), so that they can be drawn from plain data. */
 export function buttons(s, step) {
-  const p = s.points, deep = s.towers[s.player].depth, down = s.towers[s.player].down, on = (b, ok) => ({ ...b, off: !ok || !s.canOrder || s.boarding.on && !/Platform|fallBack/.test(b.command.kind) });
+  const p = s.points, deep = s.towers[s.player].depth, down = s.towers[s.player].down, on = (b, ok) => ({ ...b, off: !ok || !s.canOrder || s.boarding.on && !/Platform|fallBack|formation|group/.test(b.command.kind) });
+  const { who, target } = s, used = Object.keys(GROUPS).filter((g, i) => i < 4 || s.battle.men.some(m => m.group === g));
+  const form = (label, shape, style, side = 0) => on(order(label, 'formation', 0, { shape, style, group: who, target: style === 'attack' ? target : 0, side }), true);
+  const regroup = ({ n, group, gone }) => on(order(`${group}${n}`, 'group', 0, { men: [n], group: used[(used.indexOf(group) + 1) % used.length] }), !gone);
   return {
     helm: [
       { title: deep ? 'Forward (rise first)' : 'Forward, squares', small: true, list: [1, 2, 3, 4, 5, 6].map(n => on(order(String(n), 'forward', n), !deep && n <= p)) },
@@ -23,17 +27,26 @@ export function buttons(s, step) {
       { title: 'Throw', list: [on(order('Fire!', 'fire'), !!s.loaded && p > 0), on(order('Take it out', 'unload'), !!s.loaded && p > 0)] }
     ],
     boarding: [
-      { title: s.boarding.on ? 'Our men are out!' : s.boarding.why || 'They are right next to us', list: [on(order(`Board (${B.cost} points)`, 'board'), !s.boarding.why && p >= B.cost), on(order('Fall back!', 'fallBack'), s.boarding.on && !s.boarding.back)] }
+      { title: s.boarding.on ? 'Our men are out!' : s.boarding.why || 'They are right next to us', list: [on(order(`Board (${B.cost} points)`, 'board'), !s.boarding.why && p >= B.cost), on(order('Fall back!', 'fallBack'), s.boarding.on && !s.boarding.back)] },
+      { title: 'Our men. Press one to move him to the next group', small: true, list: s.battle.men.map(regroup) }
+    ],
+    battle: [
+      { title: 'Battle orders are for', small: true, list: [null, ...used].map(g => ({ label: g ?? 'All', do: 'who', who: g, lit: who === g })) },
+      { title: `Attacking: ${s.battle.attack}`, list: [form('Circle', 'circle', 'attack'), form('Star', 'star', 'attack'), form('Box', 'box', 'attack'), form('None', 'free', 'attack')] },
+      { title: 'Attack one enemy, number', list: [{ label: '−', do: 'target', by: -1 }, { label: target ? String(target) : 'Highest', shown: true }, { label: '+', do: 'target', by: 1 }, form('All in', 'focus', 'attack'), form('◀ Flank', 'flank', 'attack', -1), form('Flank ▶', 'flank', 'attack', 1)] },
+      // With the men out there, the way home matters more than the next defence
+      s.boarding.on ? { title: 'Our men are out!', list: [on(order('Fall back!', 'fallBack'), !s.boarding.back)] } : { title: `Defending: ${s.battle.defend}`, list: [form('Circle', 'circle', 'defend'), form('Double', 'double', 'defend'), form('Star', 'star', 'defend'), form('Box', 'box', 'defend'), form('None', 'free', 'defend')] }
     ]
   };
 }
 const plain = t => t.replace(/ ?\bmmm\b/g, '').trim();
 
 export class Control {
-  constructor(book) { this.book = book; this.step = 10; this.heard = ''; this.voiceState = ''; this.missed = []; this.voice = null; this.pointing = () => null; }
+  constructor(book) { this.book = book; this.step = 10; this.who = null; this.target = 0; this.heard = ''; this.voiceState = ''; this.missed = []; this.voice = null; this.pointing = () => null; }
   /** Starts giving orders to this duel. */
   use(duel) {
-    this.duel = duel; this.heard = '';
+    this.duel = duel; this.heard = ''; this.who = null; this.target = 0;
+    duel.game.onPhase.push(() => { this.who = null; this.target = 0; });
     this.desks = duel.towers.map(t => new OrderDesk(t, this.book, { whereCommanderPoints: () => this.pointing() }));
   }
   press(b) {
@@ -42,6 +55,8 @@ export class Control {
     if (b.command) this.duel.carry(b.command);
     else if (b.do === 'less') this.step = STEPS.findLast(x => x < this.step) ?? this.step;
     else if (b.do === 'more') this.step = STEPS.find(x => x > this.step) ?? this.step;
+    else if (b.do === 'who') this.who = b.who;
+    else if (b.do === 'target') this.target = (this.target + b.by + 9) % 9;   // 0 is whoever has the highest number
     else if (b.do === 'end') this.duel.endTurn();
     else if (b.do === 'ready') this.duel.ready();
     else if (b.do === 'again') this.again();
@@ -85,6 +100,6 @@ export class Control {
 
   get status() {
     const d = this.duel, c = d.current.catapult;
-    return { ...d.status, loaded: c.loaded, step: this.step, heard: this.heard, voiceState: this.voiceState, missed: this.missed, problems: this.book.problems };
+    return { ...d.status, loaded: c.loaded, step: this.step, who: this.who, target: this.target, heard: this.heard, voiceState: this.voiceState, missed: this.missed, problems: this.book.problems };
   }
 }

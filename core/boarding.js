@@ -1,10 +1,11 @@
 // Boarding: one crew cranks up a plank, runs over it and fights the other crew with swords, until it falls back or time runs out.
 // Both towers stand still at the same height meanwhile. Everyone is measured from the deck of the tower they stand on,
 // so a man changes from one deck's measures to the other's at the top of his own wall.
-import { V, add, sub, mul, lerp, yaw, ahead, clamp, clamp01, smooth, wrap, DEG } from './vec.js';
+import { V, add, sub, mul, lerp, yaw, ahead, clamp01, smooth, wrap, DEG } from './vec.js';
 import { stance, blend } from './knight.js';
 import { CELL } from './game.js';
 import { boardingRules } from './rules.js';
+import { Tactics, isFloor, mouth } from './tactics.js';
 
 /** Where things are on a deck. Out is the distance from the deck's centre towards a side, along runs clockwise. */
 export const deckPlan = {
@@ -12,7 +13,7 @@ export const deckPlan = {
   crankOut: 4.7, crankAlong: 1.5, crankHeight: 0.85, crankGrip: 0.2,
   ring: 2.78, foot: V(-1.65, 0, 4.4), wallOut: 5.2,
   hatchSide: 270, hatchNear: 2.9, hatchFar: 4.05, hatchHalf: 0.7, cageDeep: 2.5,
-  cell: [V(-0.75, -2.5, 3.6), V(0.75, -2.5, 3.6), V(-0.75, -2.5, 2.75), V(0.75, -2.5, 2.75)]
+  cell: [3.6, 2.8].flatMap(z => [-0.84, -0.28, 0.28, 0.84].map(x => V(x, -2.5, z)))
 };
 const D = deckPlan, WALK = D.plankTop + D.lift, UP_AND_OVER = 0.55;
 /** A point of one side of the deck. x runs along the side, z outward. */
@@ -36,13 +37,13 @@ export const IMPACT = { swing: 0.42, riposte: 0.28 };
 
 export class Boarding {
   /**
-   * attacker and defender are { sim, player }. side and theirSide (0 front, 1 right, 2 back, 3 left) are the sides that face each other.
+   * attacker and defender are { sim, player, plan }, where plan holds their battle orders (core/formations.js). side and theirSide (0 front, 1 right, 2 back, 3 left) are the sides that face each other.
    * tell(event, man) hears about: 'crank', 'fall', 'down', 'help', 'dead', 'freed', 'home', 'taken', 'stowed'.
    */
   constructor({ attacker, defender, side, theirSide, rnd = Math.random, rules = boardingRules, tell = () => {} }) {
     Object.assign(this, { attacker, defender, side, theirSide, rnd, rules, tell });
     this.phase = 'crank'; this.time = 0; this.raised = 0; this.tipped = 0; this.crankAngle = 0; this.hatch = 0; this.freeing = 0;
-    this.retreat = this.late = false; this.sinceHop = 9; this.clock = 0;
+    this.retreat = this.late = false; this.sinceHop = 9; this.clock = 0; this.tactics = new Tactics(this);
     const man = (tower, foe) => (f, i) => ({ sim: tower.sim, i, f, foe, state: 'home', act: null, target: null, helping: null, cool: 0.5 + rnd(), help: 0, t: 0 });
     this.men = [...attacker.sim.figures.map(man(attacker, true)), ...defender.sim.figures.map(man(defender, false))];
     this.turn = wrap(theirSide * 90 + 180 - side * 90); this.apart = mul(ahead(side * 90), CELL);
@@ -114,7 +115,7 @@ export class Boarding {
     let n = 0;
     for (const m of ready) {
       if (m === this.cranker && post) { this.go(m, post, this.side * 90, 3.8, dt, true); continue; }
-      const a = this.side * 90 + [-32, -8, 14, 34][n++]; this.go(m, mul(ahead(a), D.ring), this.side * 90, 3.8, dt, true);
+      const a = this.side * 90 + [-32, -8, 14, 34, -52, 54, -72, 74][n++]; this.go(m, mul(ahead(a), D.ring), this.side * 90, 3.8, dt, true);
     }
   }
   falling(dt) {
@@ -141,10 +142,11 @@ export class Boarding {
 
   fighting(dt) {
     let n = 0;
+    this.tactics.think(dt);
     for (const m of this.men) {
       if (m.f.state === 'away') this[m.state]?.(m, dt);
       // Defenders join in as soon as they are on their feet
-      else if (!m.foe && m.f.state === 'up') { this.take(m, 'fight'); m.f.sword = true; m.wait = this.sideOfThem + [-40, 40, -105, 105][n]; }
+      else if (!m.foe && m.f.state === 'up') { this.take(m, 'fight'); m.f.sword = true; m.wait = this.sideOfThem + [-40, 40, -105, 105, -72, 72, -138, 138][n]; }
       if (!m.foe) n++;
       m.help = Math.max(0, m.help - dt); m.f.help = m.help > 0;
     }
@@ -159,7 +161,7 @@ export class Boarding {
   }
   // ---- One method for each thing an attacker can be doing ----
   toBridge(m, dt) {
-    if (this.go(m, onSide(this.side, D.foot), this.side * 90, 3.8, dt, true) && this.sinceHop > 0.55) { this.sinceHop = 0; this.jump(m, onSide(this.side, V(0, WALK, D.wallOut)), false, 'bridge'); }
+    if (this.tactics.step(m, onSide(this.side, D.foot), this.side * 90, 3.8, dt) && this.sinceHop > 0.55) { this.sinceHop = 0; this.jump(m, onSide(this.side, V(0, WALK, D.wallOut)), false, 'bridge'); }
   }
   bridge(m, dt) {
     const far = this.retreat ? CELL - D.wallOut : D.wallOut, goal = onSide(this.theirSide, V(0, WALK, far));
@@ -172,12 +174,12 @@ export class Boarding {
   leave(m, dt) {
     if (m.act && m.act.kind !== 'swing') return;
     m.act = null;
-    if (this.go(m, onSide(this.theirSide, D.foot), this.sideOfThem, 3.8, dt, true) && this.sinceHop > 0.45) { this.sinceHop = 0; this.jump(m, onSide(this.theirSide, V(0, WALK, D.wallOut)), true, 'bridge'); }
+    if (this.tactics.step(m, onSide(this.theirSide, D.foot), this.sideOfThem, 3.8, dt) && this.sinceHop > 0.45) { this.sinceHop = 0; this.jump(m, onSide(this.theirSide, V(0, WALK, D.wallOut)), true, 'bridge'); }
   }
   free(m, dt) {
     // He keeps at it while they swing at him
     const post = mul(ahead(D.hatchSide), D.ring - 0.1);
-    if (!this.go(m, post, D.hatchSide, 3.8, dt, true) && Math.hypot(m.f.at.x - post.x, m.f.at.z - post.z) > 0.5) return;
+    if (!this.tactics.step(m, post, D.hatchSide, 3.8, dt) && Math.hypot(m.f.at.x - post.x, m.f.at.z - post.z) > 0.5) return;
     this.freeing += dt;
     if (this.freeing < this.rules.freeSeconds) return;
     this.captives.forEach((c, k) => { this.take(c, 'climb'); c.t = -0.7 * k; c.from = c.f.at; c.to = yaw(V(k % 2 ? 1.0 : -1.0, 0, D.ring), D.hatchSide); });
@@ -192,36 +194,30 @@ export class Boarding {
   }
   surrender(m, dt) {
     m.f.sword = false;
-    if (!m.down) { if (this.go(m, mul(ahead(D.hatchSide), D.ring), D.hatchSide, 3.2, dt, true) && this.hatch === 1) { m.down = true; m.t = 0; m.from = m.f.at; m.f.slot = this.slot(); } return; }
+    if (!m.down) { if (this.tactics.step(m, mul(ahead(D.hatchSide), D.ring), D.hatchSide, 3.2, dt) && this.hatch === 1) { m.down = true; m.t = 0; m.from = m.f.at; m.f.slot = this.slot(); } return; }
     m.t += dt;
     const t = clamp01(m.t / 1.2), cell = yaw(D.cell[m.f.slot], D.hatchSide), mouth = yaw(V(0, 0, (D.hatchNear + D.hatchFar) / 2), D.hatchSide);
     m.f.at = t < 0.3 ? lerp(m.from, mouth, t / 0.3) : { ...lerp(mouth, cell, smooth((t - 0.6) / 0.4)), y: -D.cageDeep * smooth((t - 0.3) / 0.5) };
     if (t === 1) { m.f.at = cell; m.f.state = 'captured'; m.f.arrived = true; m.state = 'taken'; m.down = false; this.tell('taken', m); }
   }
-  slot() { const used = this.attacker.sim.figures.filter(f => f.slot !== undefined && (f.state === 'captured' || f.state === 'away' && f.slot >= 0)).map(f => f.slot); return [0, 1, 2, 3].find(k => !used.includes(k)) ?? 0; }
+  slot() { const used = this.attacker.sim.figures.filter(f => f.slot !== undefined && (f.state === 'captured' || f.state === 'away' && f.slot >= 0)).map(f => f.slot); return D.cell.findIndex((_, k) => !used.includes(k)); }
 
-  /** Fighting men look for someone to fight and close in. */
+  /** Fighting men look for someone to fight and close in. Who and where is decided in core/tactics.js. */
   fight(m, dt) {
     if (m.foe && this.captives?.length && !this.retreat && !this.men.some(o => o.state === 'free')) { m.state = 'free'; m.target = m.helping = null; return; }
-    this.choose(m);
-    const t = m.target;
+    if (m.act) { this.stay(m, dt, m.act.at ?? m.struckBy ?? m.target); return; }
+    const t = m.target, plan = m.plan;
+    const hold = () => this.tactics.step(m, mul(ahead(m.wait), D.ring), this.sideOfThem, 3.4, dt);
     if (!t) {
-      if (!m.foe && m.wait !== undefined) this.go(m, mul(ahead(m.wait), D.ring), this.sideOfThem, 3.4, dt, true);
+      if (m.post) this.tactics.step(m, m.post, m.face, 3.4, dt);
+      else if (!m.foe && m.wait !== undefined) hold();
       else this.stay(m, dt);
       return;
     }
-    if (m.act) { this.stay(m, dt, t); return; }
-    // Defenders hold their places while somebody is still on the way to them, which spreads the fight round the deck
+    // Without a formation, defenders hold their places while somebody is still on the way to them, which spreads the fight round the deck
     const coming = t.target === m || this.men.some(o => o.foe && ['toBridge', 'hop', 'bridge'].includes(o.state) && !this.retreat);
-    if (!m.foe && !m.helping && m.wait !== undefined && coming && Math.hypot(m.f.at.x - t.f.at.x, m.f.at.z - t.f.at.z) > 1.9) { this.go(m, mul(ahead(m.wait), D.ring), this.sideOfThem, 3.4, dt, true); return; }
-    const a = m.f.at, b = t.f.at, d = Math.hypot(a.x - b.x, a.z - b.z);
-    if (d <= this.rules.reach && !(m.closing && d > this.rules.reach - 0.12)) { m.closing = false; this.stay(m, dt, t); return; }
-    m.closing = true;
-    const mine = Math.atan2(a.x, a.z) / DEG, theirs = Math.atan2(b.x, b.z) / DEG, taken = this.men.find(o => o !== m && o.target === t && this.onDeck(o) && Math.hypot(o.f.at.x - b.x, o.f.at.z - b.z) < 1.4);
-    // A helper comes from the other side
-    const way = taken ? -Math.sign(wrap(Math.atan2(taken.f.at.x, taken.f.at.z) / DEG - theirs)) || 1 : Math.sign(wrap(mine - theirs)) || 1;
-    const r = clamp(Math.hypot(b.x, b.z), 2.6, 3), goal = taken || d > 2.2 ? mul(ahead(theirs + way * 1 / r / DEG), r) : b;
-    this.go(m, goal, Math.atan2(b.x - a.x, b.z - a.z) / DEG, 3.4, Math.min(dt, Math.max(0, d - 0.95) / 3.4), true);
+    if (!plan && !m.foe && !m.helping && m.wait !== undefined && coming && Math.hypot(m.f.at.x - t.f.at.x, m.f.at.z - t.f.at.z) > 1.9) { hold(); return; }
+    this.tactics.approach(m, t, dt);
   }
   stay(m, dt, t = null) {
     const f = m.f, face = t ? Math.atan2(t.f.at.x - f.at.x, t.f.at.z - f.at.z) / DEG : this.sideOfThem;
@@ -243,6 +239,11 @@ export class Boarding {
   /** Nobody stands inside another or walks into the catapult. */
   push(dt) {
     const list = this.men.filter(m => this.onDeck(m) && m.state !== 'climb');
+    for (const { f } of list) if (!isFloor(f.at)) {
+      // Pressed against a platform or the catapult: ease back onto the free floor
+      const way = sub(mouth(f.at), f.at), far = Math.hypot(way.x, way.z);
+      f.at = add(f.at, mul(way, Math.min(1, 1.6 * dt / Math.max(far, 0.01))));
+    }
     for (let i = 0; i < list.length; i++) for (let j = 0; j < i; j++) {
       const a = list[i].f, b = list[j].f, x = a.at.x - b.at.x, z = a.at.z - b.at.z, d = Math.hypot(x, z), near = 0.72;
       if (d >= near) continue;
@@ -250,12 +251,7 @@ export class Boarding {
       a.at = this.keep(a.at, V(a.at.x + ux * s, 0, a.at.z + uz * s)); b.at = this.keep(b.at, V(b.at.x - ux * s, 0, b.at.z - uz * s));
     }
   }
-  keep(was, p) {
-    // Platforms stand on the diagonals, so there is less room there
-    const r = Math.hypot(p.x, p.z), before = Math.hypot(was.x, was.z), off = Math.abs(wrap(4 * Math.atan2(p.x, p.z) / DEG)) / 4, most = off > 25 ? 2.95 : 3.6;
-    const to = clamp(r, Math.min(before, 2.55), Math.max(before, most));
-    return r > 0.01 ? V(p.x * to / r, 0, p.z * to / r) : was;
-  }
+  keep(was, p) { return isFloor(p) || !isFloor(was) ? p : was; }
 
   // ---------- swords ----------
   exchange(dt) {
@@ -267,15 +263,20 @@ export class Boarding {
         if (m.act === a && a.t >= LOOKS[a.kind]) m.act = null;
         continue;
       }
-      if (m.state !== 'fight' || !m.target) continue;
+      if (m.state !== 'fight') continue;
       m.cool -= dt;
-      const t = m.target, d = Math.hypot(m.f.at.x - t.f.at.x, m.f.at.z - t.f.at.z);
-      if (m.cool > 0 || d > this.rules.reach + 0.1 || t.act || t.f.state === 'dead') continue;
+      if (m.cool > 0) continue;
+      const near = t => Math.hypot(m.f.at.x - t.f.at.x, m.f.at.z - t.f.at.z) <= this.rules.reach + 0.1;
+      // Whoever he was told to fight, or else one who is at his throat, or anyone he runs into
+      const others = m.target && near(m.target) ? [] : this.men.filter(o => o.foe !== m.foe && this.onDeck(o) && near(o));
+      const t = m.target && near(m.target) ? m.target : others.find(o => o.target === m) ?? (m.plan && !m.way ? others[0] : null);
+      if (!t || t.act || t.f.state === 'dead') continue;
       m.cool = this.rules.restSeconds * (0.5 + this.rnd());
       const result = this.onDeck(t) ? swing(this.rnd, this.rules) : 'hit';
       m.act = { kind: 'swing', t: 0, at: t, result, done: false };
       this.swings = (this.swings ?? 0) + 1;
       // The one who is swung at has no time to swing as well
+      t.struckBy = m;
       if (t.f.state === 'away' && t.state !== 'leave') t.act = { kind: result === 'hit' ? 'block' : result === 'evade' ? 'evade' : 'block', t: result === 'hit' ? -0.42 : -0.15, late: result === 'hit', side: this.rnd() < 0.5 ? -1 : 1 };
     }
   }

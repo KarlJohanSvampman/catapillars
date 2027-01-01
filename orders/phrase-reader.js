@@ -2,6 +2,7 @@
 // so it works with or without punctuation. When words are left over it asks, instead of guessing.
 import { plain, toDigits } from './phrase-book.js'
 import { describe, bearing, degrees } from './commands.js'
+import { BattleReader } from './battle-reader.js'
 
 /** The voice module adds this when it is not sure what was said. The crew then asks before doing anything. */
 export const MUMBLE = 'mmm'
@@ -18,7 +19,7 @@ const ask = (say, commands = []) => ({ asks: true, say, commands })
  * A reading is { commands, say, asks, notKnown }. When it asks, commands holds what a plain "yes" would do.
  */
 export class PhraseReader {
-  #book; #slots = new Map(); #names; #joiner; #nothing; #careful; #question; #yes
+  #book; #slots = new Map(); #names; #joiner; #nothing; #careful; #question; #yes; #battle
 
   constructor(book) {
     this.#book = book
@@ -38,6 +39,7 @@ export class PhraseReader {
     this.#careful = book.anyOf('ask before firing')
     this.#question = book.anyOf('question')
     this.#yes = book.anyOf('yes')
+    this.#battle = new BattleReader(book)
   }
 
   /** True when the words are nothing but a yes. */
@@ -47,6 +49,36 @@ export class PhraseReader {
   }
 
   read(text, tower, pointing, memory, lastLoaded) {
+    return this.#readBattle(text, tower, pointing, memory, lastLoaded) ?? this.#readPhrases(text, tower, pointing, memory, lastLoaded)
+  }
+
+  /** Battle orders, alone or with other orders before or after them. Null when there are none. */
+  #readBattle(text, tower, ...rest) {
+    const words = toDigits(plain(text)).split(' ').filter(Boolean), unsure = words.includes(MUMBLE), clear = words.filter(w => w !== MUMBLE)
+    const answer = ({ commands, asks }) => asks ? ask(asks)
+      // A misheard battle order costs nothing and can be given again. In the middle of a fight there is no time for questions.
+      : unsure && !tower.boarding ? ask(`Did you say "${commands.map(describe).join(', then ')}"?`, commands) : { commands }
+    const whole = this.#battle.read(clear, tower.boarding)
+    if (whole) return answer(whole)
+    if (has(this.#nothing, clear.join(' '))) {
+      const order = this.#battle.read(clear.join(' ').replace(this.#nothing, ' ').split(' ').filter(Boolean), tower.boarding)
+      return order ? { commands: [], say: 'Holding, commander.' } : null
+    }
+    for (let i = 1; i < clear.length - 1; i++) {
+      if (!/^(,|and|then)$/.test(clear[i])) continue
+      const left = clear.slice(0, i), right = clear.slice(i + 1)
+      for (const [mine, other, first] of [[right, left, false], [left, right, true]]) {
+        const battle = this.#battle.read(mine, tower.boarding)
+        if (!battle || battle.asks) continue
+        const phrases = this.#readPhrases(other.join(' '), tower, ...rest)
+        if (phrases.asks || phrases.notKnown || !phrases.commands.length) continue
+        return answer({ commands: first ? [...battle.commands, ...phrases.commands] : [...phrases.commands, ...battle.commands] })
+      }
+    }
+    return null
+  }
+
+  #readPhrases(text, tower, pointing, memory, lastLoaded) {
     // "Right, load the big one" is not a direction
     const words = plain(text).replace(/^(all )?right ,/, ' ')
     if (this.#book.clean(words).search(this.#question) === 0) return { commands: [], say: status(tower) }

@@ -32,8 +32,8 @@ export class Board {
     return out.length * size * 1.18;
   }
   button(b, x, y, w, h, size = 32) {
-    const id = b.label + (b.do ?? '') + JSON.stringify(b.command ?? ''), hot = this.hover === id;
-    if (b.shown) this.box(x, y, w, h, PAPER, 16, 0); else this.box(x, y, w, h, b.off ? '#e4dcc6' : hot ? '#fff' : b.fill ?? SUN, 16, hot ? 9 : 5);
+    const id = b.label + (b.do ?? '') + (b.by ?? '') + JSON.stringify(b.command ?? ''), hot = this.hover === id;
+    if (b.shown) this.box(x, y, w, h, PAPER, 16, 0); else this.box(x, y, w, h, b.off ? '#e4dcc6' : b.lit ? '#9ad66e' : hot ? '#fff' : b.fill ?? SUN, 16, hot ? 9 : 5);
     let s = size; this.c.font = `800 ${s}px ${FONT}`; while (this.c.measureText(b.label).width > w - 16 && s > 16) this.c.font = `800 ${--s}px ${FONT}`;
     this.text(b.label, x + w / 2, y + h / 2 - s * 0.5, s, { align: 'center', width: 9999, color: b.off ? '#8d8472' : INK });
     if (!b.off && !b.shown) this.spots.push({ id, b, x, y, w, h });
@@ -50,16 +50,16 @@ export class OrderBoard extends Board {
     this.box(4, 4, w - 8, 92, TEAM[s.player], 30, 8);
     this.text(`Player ${s.player + 1}`, m, 32, 40, { color: '#fff' }); this.text(`${s.points} points`, w / 2, 32, 40, { color: '#fff', align: 'center', width: 260 });
     this.text(clock(s.seconds), w - m, 32, 40, { color: s.seconds <= 15 ? SUN : '#fff', align: 'right', width: 200 });
-    const pages = ['helm', 'catapult', 'boarding'], tab = (w - m * 2 - 16 * 2) / 3;
-    pages.forEach((p, i) => this.button({ label: p[0].toUpperCase() + p.slice(1), do: 'page', page: p, fill: page === p ? '#9ad66e' : PAPER }, m + i * (tab + 16), 112, tab, 72, 36));
+    const pages = ['helm', 'catapult', 'boarding', 'battle'], tab = (w - m * 2 - 12 * 3) / 4;
+    pages.forEach((p, i) => this.button({ label: p[0].toUpperCase() + p.slice(1), do: 'page', page: p, fill: page === p ? '#9ad66e' : PAPER }, m + i * (tab + 12), 112, tab, 72, 34));
     let y = 200;
     for (const g of buttons(s, s.step)[page]) {
-      y += Math.max(34, this.text(g.title, m, y, 26, { lines: 3 }) + 3);
+      y += Math.max(34, this.text(g.title, m, y, 26, { lines: page === 'battle' ? 1 : 3 }) + 3);
       const n = g.list.length, gap = 12, bw = (w - m * 2 - gap * (n - 1)) / n;
       g.list.forEach((b, i) => this.button(b, m + i * (bw + gap), y, bw, 78)); y += 92;
     }
     if (page === 'boarding') {
-      const crew = (c, who) => `${who} crew: ${c.up} of 4${c.held ? `, ${c.held} captured` : ''}`;
+      const crew = (c, who) => `${who} crew: ${c.up} of ${c.all}${c.held ? `, ${c.held} captured` : ''}`;
       this.text(crew(s.crew[s.player], 'Our'), m, y + 20, 30); this.text(crew(s.crew[1 - s.player], 'Their'), m, y + 62, 30);
       this.text('Order them to fall back before the time runs out. Whoever is still over there is captured.', m, y + 120, 26, { bold: false, lines: 3 });
     }

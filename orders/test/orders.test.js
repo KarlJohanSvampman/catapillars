@@ -152,3 +152,29 @@ test('a column of the player\'s own takes over from the built-in names', () => {
   const b = new PhraseBook(own); assert.deepEqual(b.problems, [])
   check('yo ho ho', 'board the enemy tower', b); check('storm them', '?', b)
 })
+
+test('battle orders in any wording', () => {
+  for (const [words, wanted] of [
+    ['take a star formation', 'star'], ['defensive star', 'defensive star'], ['attack in a star', 'attacking star'], ['form a defensive box', 'defensive box'], ['surround them', 'wide circle'],
+    ['a small circle inside a larger circle', 'double circle'], ['back to back', 'double circle'], ['break formation', 'no formation'],
+    ['attack number 5', 'all attack number 5'], ['all on number three', 'all attack number 3'], ['bravo attack', 'Bravo: all attack the highest number'],
+    ['alpha, flank number 3 from the left', 'Alpha: flank number 3 from the left'], ['flank from the right', 'flank the highest number from the right'],
+    ['alpha and bravo take a wide circle, cesar flank number 2 from the right', 'Alpha: wide circle, then Bravo: wide circle, then Cesar: flank number 2 from the right'],
+    ['put 1, 2 and 3 in alpha', '1, 2, 3 in Alpha'], ['number 4 joins delta', '4 in Delta'], ['alpha is 1 to 4', '1, 2, 3, 4 in Alpha'], ['put one and two in alpha and three and four in bravo', '1, 2 in Alpha, then 3, 4 in Bravo'],
+    ['board them and take a wide circle', 'board the enemy tower, then wide circle'], ['turn left and take a star formation', 'turn the tower left, then star'],
+    ['take formation|star', 'star'], ['flank number three|left', 'flank number 3 from the left'], ['alpha star mmm|yes', 'Alpha: star'],
+    // These keep their old meaning
+    ['attack', 'board the enemy tower'], ['move 3', 'forward 3 squares'], ['charge three squares', 'forward 3 squares'], ['take three steps', 'forward 3 squares'], ['left', '?'], ['go left', 'turn the tower left'],
+    ['take formation', '?'], ['alpha', '?'], ['flank them', '?'], ["don't flank from the left", '-']
+  ]) check(words, wanted)
+})
+test('in the middle of a fight, battle orders are not questioned', () => {
+  const out = { report: () => ({ ...makeTower().report(), boarding: true }), carry: () => ({ done: true, said: '', cost: 0 }) }
+  for (const [w, wanted] of [['attack', 'all attack the highest number'], ['star mmm', 'star'], ['back to back', 'double circle'], ['alpha go for two', 'Alpha: all attack number 2'], ['everybody back', 'call the boarding crew back'], ['alpha fall back', 'call the boarding crew back']])
+    assert.equal(new OrderDesk(out, book).give(w).understood, wanted, w)
+})
+test('the player can rename a formation in the sheet', () => {
+  const own = structuredClone(sheets); own.Commands.forEach((r, i) => { while (r.length < 11) r.push(''); r.push(['STAR', 'snowflake'][i] ?? '') })
+  const b = new PhraseBook(own); assert.deepEqual(b.problems, [])
+  check('alpha take a snowflake formation', 'Alpha: star', b)
+})

@@ -6,6 +6,8 @@
  * Catapult: aimBy (degrees from the present aim, + is starboard), aimTo (degrees from the tower's front, + is starboard),
  *           pitchBy (degrees, + is up), pitchTo (degrees above the horizon), load (size 'small' | 'medium' | 'large'), unload, fire
  * Crew:     board (crank down the plank and fight on the enemy's deck), fallBack (everyone comes home)
+ *           formation (shape 'circle' | 'double' | 'star' | 'box' | 'focus' | 'flank' | 'free', style 'attack' | 'defend' | null, group 'A' to 'F' | null,
+ *           target = an enemy's number, 0 for the highest, side -1 left | 1 right), group (men = numbers, group)
  * Turn:     endTurn
  */
 export const degrees = d => `${Number(Math.abs(d).toFixed(2))}\u00b0`
@@ -17,7 +19,18 @@ export function bearing(b) {
 }
 
 /** Plain words, shown to the player as what was understood. */
-export function describe({ kind, amount, size }) {
+const SHAPES = { circle: 'wide circle', double: 'double circle', star: 'star', box: 'box', free: 'no formation' }
+const GROUPS = { A: 'Alpha', B: 'Bravo', C: 'Cesar', D: 'Delta', E: 'Echo', F: 'Foxtrot' }
+
+function battle({ shape, style, group, target, side }) {
+  const who = group ? GROUPS[group] + ': ' : '', whom = target ? `number ${target}` : 'the highest number'
+  if (shape === 'focus') return `${who}all attack ${whom}`
+  if (shape === 'flank') return `${who}flank ${whom} from the ${side < 0 ? 'left' : 'right'}`
+  return who + (style === 'attack' ? 'attacking ' : style === 'defend' ? 'defensive ' : '') + SHAPES[shape]
+}
+
+export function describe(command) {
+  const { kind, amount, size } = command
   switch (kind) {
     case 'forward': return amount === 0 ? 'forward as far as possible' : `forward ${amount} square${amount === 1 ? '' : 's'}`
     case 'turnLeft': return 'turn the tower left'
@@ -36,6 +49,8 @@ export function describe({ kind, amount, size }) {
     case 'fire': return 'fire'
     case 'board': return 'board the enemy tower'
     case 'fallBack': return 'call the boarding crew back'
+    case 'formation': return battle(command)
+    case 'group': return `${command.men.join(', ')} in ${GROUPS[command.group]}`
     case 'endTurn': return 'end the turn'
     default: throw new Error('Unknown command ' + kind)
   }
