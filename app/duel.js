@@ -111,7 +111,7 @@ export class Duel {
       f.tick(dt);
       const own = this.towers[b.player], enemy = this.towers[1 - b.player];
       own.planks[b.side] = { raised: f.raised, tipped: f.tipped, crank: f.crankAngle }; enemy.hatch = f.hatch;
-      if (f.over) this.boarding = null;
+      if (f.over) { this.boarding = null; for (const t of this.towers) t.sim.standIn(); }
     }
     // Without a crew the match is lost, whatever took them
     for (const t of this.towers) if (this.game.phase !== 'over' && t.sim.started && t.sim.allGone) this.game.lose(t.player, `Player ${t.player + 1} has no crew left.`);
@@ -161,11 +161,25 @@ export class Duel {
       else if (this.flight.time > 30) { this.flight = null; this.rubble.flying(null); }
       else this.rubble.flying(this.flight.at, this.flight.shot.radius, this.flight.time * 2);
     }
+    this.stackLabels();
     // Yellow markers over the spots the commander can go to
     for (const t of this.towers) t.nodes.markers.forEach((m, i) => {
       m.visible = t.ownTurn && !t.walls.destroyed && i !== t.spot; m.scale.setScalar(i === this.pointedSpot ? 1.7 : 1); m.rotation.y = this.time * 2;
     });
     this.actors.update(); this.rubble.update(dt);
+  }
+  /** In a crowd, numbers that would hide each other are put in rows, as the viewer sees them. */
+  stackLabels() {
+    const shown = this.towers.flatMap(t => t.nodes.crew.map(g => g.label)).filter(l => l.visible && l.way !== undefined);
+    if (!shown.length) return;
+    const first = shown[0].way; for (const l of shown) l.off = Math.atan2(Math.sin(l.way - first), Math.cos(l.way - first));
+    const ends = [];
+    for (const l of shown.sort((a, b) => a.off - b.off)) {
+      const fits = r => ends[r] === undefined || l.off - l.wide / 2 > ends[r];
+      // He keeps his row while there is room in it, so that the numbers don't jump about
+      let row = fits(l.row) && l.row <= ends.length ? l.row : 0; while (!fits(row)) row++;
+      l.row = row; ends[row] = l.off + l.wide / 2;
+    }
   }
   get catapultStatus() {
     const c = this.current.catapult;
@@ -178,8 +192,9 @@ export class Duel {
       phase: g.phase, player: g.current, turn: g.turnNumber, points: g.actionPoints, seconds: Math.ceil(g.secondsLeft), reply: this.reply, catapult: this.catapultStatus,
       ammo: { ...c.ammo }, canStart: this.canStart, canOrder: this.canOrder, showResult: this.showResult, winner: g.winner, reason: g.endReason, standing: this.standingOn, spot: this.own.spot,
       towers: this.towers.map(t => ({ at: t.at, turn: t.turn, depth: t.state.depth, integrity: t.state.integrity.map(Math.round), spot: t.spotPlace(t.spot), down: t.lowered[t.spot], fallen: t.walls.destroyed })),
+      battle: { attack: this.current.plan.words('attack'), defend: this.current.plan.words('defend'), men: this.current.sim.figures.map(f => ({ n: f.number, group: f.group, gone: f.state === 'dead' || f.state === 'captured' })).sort((a, b) => a.n - b.n) },
       boarding: { on: !!this.boarding, back: !!this.boarding?.back, why: g.phase === 'playing' ? this.whyNotBoard(g.current) : '' },
-      crew: this.towers.map(t => ({ up: t.sim.figures.filter((_, i) => !t.sim.isGone(i)).length, held: t.sim.figures.filter((_, i) => t.sim.isCaptured(i)).length })),
+      crew: this.towers.map(t => ({ up: t.sim.figures.filter((_, i) => !t.sim.isGone(i)).length, all: t.sim.figures.length, held: t.sim.figures.filter((_, i) => t.sim.isCaptured(i)).length })),
       boulder: this.boulder
     };
   }

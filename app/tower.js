@@ -7,12 +7,13 @@ import { SIZES, catapultRules as R, walkTimes, gameRules, damageRules } from '..
 import { Catapult } from '../core/catapult.js';
 import { Walls } from '../core/damage.js';
 import { TowerCommands, sharedPoints } from '../core/commands.js';
-import { CrewSim, CREW, starAt } from '../core/crew.js';
+import { CrewSim, MEN, starAt } from '../core/crew.js';
+import { BattlePlan } from '../core/formations.js';
 import { cupAt } from '../core/land.js';
 import { pointOf, K } from '../core/knight.js';
 import { deckPlan } from '../core/boarding.js';
 import { eye } from '../view/mesh.js';
-import { buildTower } from '../view/parts.js';
+import { buildTower, STROKES } from '../view/parts.js';
 
 const DEG = Math.PI / 180, STRIDES = 5, STRIDES_TURN = 3, SAG = 3.2;
 /** Runs generators that yield once a frame. */
@@ -25,11 +26,12 @@ export class Tower {
     this.nodes = buildTower(duel.actors, player);
     this.ground = V(f.worldX(state.cell.x), 0, f.worldZ(state.cell.z)); this.turn = state.heading * 90; this.depth = 0; this.sag = 0; this.sagWait = -1;
     this.walls = new Walls(damageRules); this.sim = new CrewSim();
+    this.plan = new BattlePlan(this.sim.figures);   // who is in which group, and how they fight
     this.catapult = new Catapult(sharedPoints(this.game, player));
     this.spot = 0; this.lowered = [false, false, false, false]; this.spotHeight = [0, 0, 0, 0].map(() => T.spotRaise);
     this.moves = []; this.moving = null; this.turning = false;                // helm
     this.acts = []; this.acting = null; this.arm = R.startPitch; this.armLean = 100; this.armUp = false; this.stopPitch = R.startPitch; this.bearing = 0; this.rock = null;
-    this.shownAmmo = { ...this.catapult.ammo }; this.dead = false; this.time = 0;
+    this.shownAmmo = { ...this.catapult.ammo }; this.dead = false; this.time = 0; this.labelsFor = 0;
     this.commands = new TowerCommands(this.game, player, this.catapult);
     Object.assign(this.commands, {
       canOrder: () => duel.canOrder && this.game.current === player,
@@ -47,6 +49,7 @@ export class Tower {
       platformLowered: () => this.lowered[this.spot],
       endTurn: () => duel.endTurn(),
       board: () => duel.board(this), fallBack: () => duel.fallBack(this), boarding: () => duel.boarding?.player === player,
+      battle: order => { this.labelsFor = 6; return this.plan.give(order, duel.boarding?.player === player); },
       refusal: () => duel.boarding ? 'Not while our men are boarding, commander.' : this.sim.anyoneFit ? null : 'Nobody is left on their feet to do that, commander.'
     });
     this.planks = [0, 1, 2, 3].map(() => ({ raised: 0, tipped: 0, crank: 0 })); this.hatch = 0;
@@ -181,21 +184,33 @@ export class Tower {
     this.spotHeight.forEach((h, i) => { n.spots[i].position.y = h; sim.deck.spots[i] = h; });
     Object.assign(sim, { bearing: this.bearing, armLean: this.armLean, stopPitch: this.stopPitch, clockRunning: this.game.phase === 'playing' });
     sim.deck.groundY = -(this.at.y + 3 * T.floor);
-    sim.tick(dt);
+    sim.tick(dt); this.labelsFor = Math.max(0, this.labelsFor - dt);
+    const boarding = !!this.duel.boarding, own = this.game.current === this.player;
     n.wheel.rotation.z = -sim.wheelAngle * DEG; n.forward.rotation.x = sim.forwardLever * DEG; n.drillLever.rotation.x = sim.drillLever * DEG; n.winch.rotation.x = sim.winchAngle * DEG;
     n.carried.visible = sim.carriedRock >= 0;
     if (n.carried.visible) { put(n.carried, sim.rockPosition); n.carried.scale.setScalar(sim.sizes.rockRadius[sim.carriedRock]); }
-    for (let i = 0; i < CREW; i++) {
-      const g = n.crew[i], f = sim.figures[i], there = sim.isVisible(i), dazed = there && sim.isDazed(i);
+    for (let i = 0; i < MEN; i++) {
+      const f = sim.figures[i], g = n.crew[f.number - 1], there = sim.isVisible(i), dazed = there && sim.isDazed(i);
       // A man on the other tower moves with that tower's deck
       const deck = f.aboard ? this.duel.towers[1 - this.player].nodes.top : n.top;
       if (g.parent !== deck) deck.add(g);
       g.visible = there;
       g.sword.visible = there && f.sword; if (f.sword) put(g.sword, pointOf(sim.partsOf(i)[8], V(0, -K.forearm, 0)), qalong(yaw(f.blade, f.yaw)));
       this.showHealth(g, f, sim.headOf(i), there && this.duel.boarding?.fight?.phase === 'fight' && f.state !== 'dead' && f.state !== 'captured');
+      this.showLabel(g, f, sim.headOf(i), there && f.state !== 'dead' && f.state !== 'captured' && (boarding || own && this.labelsFor > 0), own);
       if (there) g.parts.forEach((part, k) => put(part, sim.partsOf(i)[k].at, sim.partsOf(i)[k].turn));
       g.stars.forEach((s, k) => { s.visible = dazed; if (dazed) { const a = starAt(sim.headOf(i), k, this.time); put(s, a.at); s.rotation.set(0, a.yaw * DEG, 0); } });
     }
+  }
+  /** His number, and on the player's own men the letter of their group too. It grows with the distance so that it can be read from the other tower. */
+  showLabel(g, f, head, on, own) {
+    const l = g.label; l.visible = on;
+    if (!on) return;
+    const deck = this.duel.towers[f.aboard ? 1 - this.player : this.player], at = deck.fromDeck(head), x = eye.value.x - at.x, z = eye.value.z - at.z, size = Math.min(2, Math.max(1, Math.hypot(x, z) / 11));
+    l.way = Math.atan2(x, z); l.wide = (own ? 0.58 : 0.31) * size / Math.hypot(x, z); l.size = size; l.row ??= 0; l.lift = (l.lift ?? 0) + (l.row - (l.lift ?? 0)) * 0.2;
+    l.position.set(head.x, head.y + 0.57 + (0.23 + 0.5 * l.lift) * size, head.z); l.rotation.set(0, Math.atan2(x, z) - deck.turn * DEG, 0); l.scale.setScalar(size);
+    l.letter.visible = own; l.number.position.x = own ? -0.14 : 0; l.plate.scale.x = own ? 1.95 : 1;
+    if (own) l.strokes.forEach((s, k) => { s.visible = STROKES[f.group][k] === '1'; });
   }
   /** One green block for each hit a man can still take, turned to whoever is looking. */
   showHealth(g, f, head, on) {
@@ -205,7 +220,7 @@ export class Tower {
     g.bar.position.set(head.x, head.y + 0.42, head.z); g.bar.rotation.set(0, face, 0);
     g.pips.forEach((p, k) => { p.visible = k < f.health; p.position.x = (k - (f.most - 1) / 2) * 0.2; });
     g.bar.scale.x = 1; g.back.scale.x = f.most / 3;
-    if (f.help) { g.call.position.set(head.x, head.y + 0.62 + 0.06 * Math.sin(this.time * 14), head.z); g.call.rotation.set(0, face, 0); }
+    if (f.help) { g.call.position.set(head.x + 0.45 * Math.cos(face), head.y + 0.3 + 0.06 * Math.sin(this.time * 14), head.z - 0.45 * Math.sin(face)); g.call.rotation.set(0, face, 0); }
   }
   showPlanks() {
     this.nodes.planks.forEach((n, i) => {

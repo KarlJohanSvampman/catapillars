@@ -1,3 +1,4 @@
+import { battleSentences } from './battle-reader.js'
 // Turns the player's lists into example sentences for the speech recogniser. It learns from them which words exist
 // and which tend to follow each other, so it only listens for orders. Other word orders still work, a little less surely.
 const UNITS = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ')
@@ -44,6 +45,7 @@ export function voiceSentences(book) {
   for (const kind of ['do nothing', 'ask before firing', 'question', 'yes', 'skip, names', 'skip']) for (const w of book.words(kind)) add(w)
   for (const w of book.words('do nothing')) for (const name of all) add(w + ' ' + name)
   for (const w of synonyms) add(w)
+  for (const s of battleSentences(book)) add(s)
   for (const w of QUESTIONS) add(w)
   sentences.delete('')
   return [...sentences]

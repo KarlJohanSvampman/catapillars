@@ -13,7 +13,7 @@ export function dig(catapult, depth, rules = duelRules) {
 
 /**
  * The one entry point for understood orders to a tower, whoever understood them: speech, typing, buttons or an AI.
- * carry({kind, amount, size}) applies the rules at once and returns {done, said, cost, speaker}. Any animation is queued.
+ * carry({kind, amount, size}) (for battle orders see core/formations.js) applies the rules at once and returns {done, said, cost, speaker}. Any animation is queued.
  * The scene replaces helm, shoot, platform and the others with versions that also play the order.
  */
 export class TowerCommands {
@@ -26,11 +26,13 @@ export class TowerCommands {
     this.platformLowered = () => false;
     this.endTurn = () => game.endTurn();
     this.board = this.fallBack = () => ({ done: false, said: 'There is no crew for that.' });
+    this.battle = () => ({ done: false, said: 'There is no crew for that.' });
     this.boarding = () => false;
     /** Why nobody can take the helm or work the catapult right now, or null. */
     this.refusal = () => null;
   }
-  carry({ kind, amount = 0, size }) {
+  carry(command) {
+    const { kind, amount = 0, size } = command;
     const answer = (speaker, done, said, cost = 0) => ({ done, said, cost, speaker });
     if (!this.canOrder()) return answer('Helmsman', false, 'Not now, commander.');
     switch (kind) {
@@ -52,6 +54,8 @@ export class TowerCommands {
         const before = this.game.actionPoints, r = this[kind]();
         return answer('Crew', r.done, r.said, before - this.game.actionPoints);
       }
+      // Battle orders are free. Karl-Johan: the clock is the only limit
+      case 'formation': case 'group': { const r = this.battle(command); return answer('Crew', r.done, r.said); }
       case 'endTurn': { const no = this.endTurn(); return no ? answer('Crew', false, no) : answer('Helmsman', true, 'Ending the turn.'); }
     }
     return answer('Helmsman', false, "I don't know that order.");

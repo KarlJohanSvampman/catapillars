@@ -1,6 +1,7 @@
 // The player's own lists of commands, quantifiers and words, from the spreadsheet.
 // A mistake in the lists is reported in problems, and only that line is left out.
 import { readSpreadsheet } from './spreadsheet.js'
+import { BATTLE } from './battle-reader.js'
 
 const COMMANDS = ['MOVE', 'TURN', 'AIM', 'LOAD', 'FIRE', 'BURROW', 'UNBURROW', 'LOWER PLATFORM', 'RAISE PLATFORM', 'UNLOAD', 'END TURN']
 
@@ -13,7 +14,9 @@ const NEWER = {
   'FALL BACK': {
     names: ['fall back', 'fallback', 'retreat', 'withdraw', 'return', 'disengage', 'come home', 'get home', 'run for it'],
     phrases: ['FALL BACK', 'FALL BACK to tower', 'FALL BACK to ship', 'sound retreat', 'back to tower']
-  }
+  },
+  // Formations and groups have names but no phrases, because battle-reader.js reads them in any sequence
+  ...Object.fromEntries(Object.entries(BATTLE).map(([command, names]) => [command, { names, phrases: [] }]))
 }
 
 const ACTIONS = [

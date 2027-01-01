@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { V, add, mul, mix, lerp } from '../core/vec.js';
 import { T, spotAt } from '../core/tower.js';
 import { K, PARTS } from '../core/knight.js';
-import { crewSizes } from '../core/crew.js';
+import { crewSizes, MEN } from '../core/crew.js';
 import { deckPlan as P } from '../core/boarding.js';
 import { Shape, Places, toon } from './mesh.js';
 
@@ -112,6 +112,16 @@ const plank = (player, front) => s => {
 const crankStand = s => { s.box(WOOD_DARK, V(0, 0.45, 0), V(0.16, 0.9, 0.3)); s.box(BRASS, V(0, 0.85, 0), V(0.2, 0.2, 0.36)); s.bar(ROPE, V(-0.35, 0.85, 0.05), V(-0.08, 0.85, 0.05), 0.2, 0.2, 8); };
 const crankHandle = s => { const g = P.crankGrip; s.bar(BAR_IRON, V(-0.38, 0, 0), V(0.16, 0, 0), 0.07, 0.07, 6); s.bar(BAR_IRON, V(0.14, 0, 0), V(0.14, g, 0), 0.06); s.bar(WOOD, V(0.14, g, 0), V(0.52, g, 0), 0.07, 0.07, 6); };
 const sword = s => { s.box(LEATHER, V(0, 0, 0), V(0.045, 0.2, 0.045)); s.box(BRASS, V(0, 0.11, 0), V(0.05, 0.05, 0.26)); s.box(HELM, V(0, 0.52, 0), V(0.025, 0.78, 0.075)); s.solid(HELM, true, [V(-0.012, 0.91, -0.037), V(0.012, 0.91, -0.037), V(0.012, 0.91, 0.037), V(-0.012, 0.91, 0.037)], [V(-0.004, 1.02, -0.006), V(0.004, 1.02, -0.006), V(0.004, 1.02, 0.006), V(-0.004, 1.02, 0.006)]); };
+// Numbers and letters over the men's heads, like the digits of a clock: top, top left, top right, middle, bottom left, bottom right, bottom.
+export const STROKES = { 1: '0010010', 2: '1011101', 3: '1011011', 4: '0111010', 5: '1101011', 6: '1101111', 7: '1010010', 8: '1111111', A: '1111110', B: '0101111', C: '1100101', D: '0011111', E: '1101101', F: '1101100' };
+// x is mirrored, because whoever reads it looks the other way
+const stroke = (s, color, k) => { const w = 0.085, h = 0.085, t = 0.045, [x, y, flat] = [[0, 2, 1], [1, 1, 0], [-1, 1, 0], [0, 0, 1], [1, -1, 0], [-1, -1, 0], [0, -2, 1]][k]; s.box(color, V(x * w, y * h, 0.03), flat ? V(2 * w + t, t, 0.03) : V(t, 2 * h + t, 0.03), false); };
+const label = (node, g, number, color) => {
+  const l = node(g); l.plate = node(l, V(), s => s.box(color, V(), V(0.29, 0.46, 0.03)));
+  l.number = node(l, V(), s => [...STROKES[number]].forEach((on, k) => +on && stroke(s, 0xFFFFFF, k)));
+  l.letter = node(l, V(0.14, 0, 0)); l.strokes = Array.from({ length: 7 }, (_, k) => node(l.letter, V(), s => stroke(s, YELLOW, k)));
+  return l;
+};
 const call = s => { s.bar(YELLOW, V(0, 0.16, 0), V(0, 0.5, 0), 0.07, 0.15); s.box(YELLOW, V(0, 0.05, 0), V(0.1, 0.1, 0.1)); };
 
 function wheel(s) {
@@ -241,9 +251,9 @@ export function buildTower(actors, player) {
   n.rack = { small: [[0.75, -4.3, 0.2], [1.15, -4.6, 0.2]], medium: [[0.1, -4.45, 0.3]], large: [[-0.85, -4.45, 0.4]] };
   for (const size in n.rack) n.rack[size] = n.rack[size].map(([x, z, radius]) => { const b = node(n.top, V(x, 0.14 + radius, z), boulder); b.scale.setScalar(radius); return b; });
   n.carried = node(n.top, V(), boulder);
-  n.crew = [0, 1, 2, 3].map(i => { const g = node(n.top); g.parts = PARTS.map(p => node(g, V(), knight(p, i === 0, TEAM[player]))); g.stars = [0, 1, 2].map(() => node(g, V(), star));
+  n.crew = Array.from({ length: MEN }, (_, i) => { const g = node(n.top); g.parts = PARTS.map(p => node(g, V(), knight(p, i === 0, TEAM[player]))); g.stars = [0, 1, 2].map(() => node(g, V(), star));
     g.sword = node(g, V(), sword); g.bar = node(g); g.back = node(g.bar, V(), s => s.box(DARK, V(), V(0.66, 0.17, 0.03)));
-    g.pips = [0, 1, 2].map(() => node(g.bar, V(0, 0, 0.02), s => s.box(0x86F05A, V(), V(0.17, 0.11, 0.03), false))); g.call = node(g, V(), call); return g;
+    g.pips = [0, 1, 2].map(() => node(g.bar, V(0, 0, 0.02), s => s.box(0x86F05A, V(), V(0.17, 0.11, 0.03), false))); g.call = node(g, V(), call); g.label = label(node, g, i + 1, TEAM[player]); return g;
   });
   // One plank and one crank on each of the four sides that can face another tower
   const sides = [0, 1, 2, 3].map(i => { const q = node(n.top); q.rotation.y = i * Math.PI / 2; return q; });
